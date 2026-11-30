@@ -45,15 +45,14 @@ def embed_query(text: str) -> list[float]:
     return embed([text], "search_query: " if _uses_nomic_prefixes() else "")[0]
 
 
-def chat(messages: list[dict]) -> str:
+def chat(messages: list[dict], temperature: float = 0.2, num_predict: int | None = None) -> str:
+    options = {"temperature": temperature}
+    if num_predict:
+        options["num_predict"] = num_predict  # limite la longueur de la réponse
     response = _ollama.chat(
         model=config.LLM_MODEL,
         messages=messages,
         format="json",
-        options={"temperature": 0.2},
+        options=options,
     )
     return response["message"]["content"]
-
-
-
-
