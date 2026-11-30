@@ -4,13 +4,13 @@ Givaudan AI Innovation Challenge 2026 · **Givaudan Scent Journey** : du souveni
 Document de synthèse de la brique Data/IA. Chaque chiffre renvoie à un fichier du dépôt.
 
 
-**Sommaire.** [0. Présentation](#0-présentation) · [1. Données](#1-données) · [2. Pipeline](#2-pipeline) · [3. Modèle](#3-modèle) · [4. Métriques](#4-métriques--évaluation-sur-les-7-dimensions) · [5. API](#5-api) · [6. Intégration Tech](#6-intégration-tech) · [7. Comparaison V1 / V2](#7-comparaison-v1--v2) · [8. Limites](#8-limites) · [9. Biais](#9-biais) · [10. Reproduire les résultats](#10-reproduire-les-résultats) · [11. Récapitulatif](#11-tableau-récapitulatif-des-livrables)
+**Sommaire.** [Mise à jour du 30/11](#mise-à-jour-du-30112026--mode-vocal-illustrations-et-contrôle-de-clarté) · [0. Présentation](#0-présentation) · [1. Données](#1-données) · [2. Pipeline](#2-pipeline) · [3. Modèle](#3-modèle) · [4. Métriques](#4-métriques--évaluation-sur-les-7-dimensions) · [5. API](#5-api) · [6. Intégration Tech](#6-intégration-tech) · [7. Comparaison V1 / V2](#7-comparaison-v1--v2) · [8. Limites](#8-limites) · [9. Biais](#9-biais) · [10. Reproduire les résultats](#10-reproduire-les-résultats) · [11. Récapitulatif](#11-tableau-récapitulatif-des-livrables)
 
 ```mermaid
 flowchart LR
     A[Souvenir texte] --> K
     B[Photo + récit] --> V[qwen2.5vl:7b<br/>description de la photo] --> K
-    W[Souvenir à voix haute] --> T[Whisper small<br/>transcription] --> K
+    W[Souvenir à voix haute] --> T[faster-whisper small<br/>transcription] --> K
     K{clarte.py<br/>2 éléments sur 4 ?} -- non --> Q[Questions pour affiner<br/>lieu · sensation · moment · émotion]
     Q -. réponses du client .-> C
     K -- oui --> C
@@ -18,11 +18,39 @@ flowchart LR
     D --> E[ministral-3:8b<br/>analyse JSON]
     E --> F["verifier()<br/>contrôle par le catalogue"]
     F --> G[Signature · roue · profil · brief]
+    F --> P[Pixabay<br/>une photo par mot de la compréhension]
 ```
+
+
+## Mise à jour du 30/11/2026 : mode vocal, illustrations et contrôle de clarté
+
+Ce qui a été ajouté après le rendu du 13/11. Le détail est repris dans les sections 2 à 11.
+
+| Ajout | Fichier | Ce que ça fait |
+|---|---|---|
+| **Route `POST /ask_audio`** | [api.py](api.py) | Le client raconte son souvenir à voix haute. L'audio est transcrit, puis analysé exactement comme un souvenir texte (`/ask`). Réponse : `{transcription, resultat}`. |
+| **Transcription locale** | [audio_vers_texte.py](audio_vers_texte.py) | faster-whisper (modèle `small`) en français, sur le Mac, sans API externe. Lit m4a, mp3, wav, webm et mp4. Vocabulaire du parfum donné à Whisper (Marrakech, safran, vétiver…). |
+| **Illustrations Pixabay** | [pixabay.py](pixabay.py) | Une photo pour chaque mot de la compréhension : lieu, moment, météo, émotion et chaque élément. Nouveaux champs `image` et `images` dans la réponse de `/ask`, `/ask_photo` et `/ask_audio`. |
+| **Éléments sur 4 mots** | [api.py](api.py) (`verifier()`, `SYSTEM_PROMPT`) | Les éléments de la compréhension passent de 3 à 4 mots au plus : « thé à la menthe » n'est plus coupé en « thé à la ». |
+| **Clé Pixabay** | `.env` | Nouvelle variable `PIXABAY_API_KEY` (jamais commitée). |
+| **Dépendances** | [requirements.txt](requirements.txt) | `faster-whisper`, `certifi`. |
+| **Contrôle de clarté** | [clarte.py](clarte.py), [api.py](api.py) | Avant l'analyse, vérifie que le souvenir contient au moins 2 des 4 éléments : lieu, sensation, moment, émotion. Sinon, l'analyse n'est pas lancée : l'API renvoie `"statut": "a_affiner"`, un message « affinez votre pensée » et une question par élément manquant. Objectif : ne plus inventer de lieu ou d'émotion sur un récit flou (cas C08). |
+| **Tests sans Ollama** | [tests/test_clarte.py](tests/test_clarte.py) | 6 tests du contrôle de clarté avec un LLM simulé : `python -m pytest tests/ -q`. |
+
+**Premier essai vocal** ([docs/exemples/souvenir_marrakech.m4a](docs/exemples/souvenir_marrakech.m4a), 6,8 s) : transcription en 3,0 à 3,6 s, une erreur sans effet (« j'ai su aller »), profil complet de 6 ingrédients du catalogue tirés des passages sur le Maroc. Photos : justes pour le lieu et les 5 éléments, sans rapport pour le moment, la météo et l'émotion. Exemple complet en section 4.
+
+**Problèmes rencontrés et corrigés :**
+
+- **Lecture audio :** erreur `open() got an unexpected keyword argument 'metadata_errors'`, due à une incompatibilité entre faster-whisper et PyAV 15. Corrigé : le décodage est fait dans `audio_vers_texte.py`.
+- **Pexels :** la création de nouvelles clés d'API était suspendue. Remplacé par Pixabay (clé gratuite et immédiate).
+- **Certificats HTTPS :** `CERTIFICATE_VERIFY_FAILED` avec le Python de python.org sur Mac. Corrigé avec `certifi`.
+- **Connexion 4G :** les 8 recherches Pixabay lancées en même temps échouaient (délai dépassé). Corrigé : 3 recherches à la fois, délai de 10 s, une 2e tentative, budget total de 15 s.
+
+**Reste à faire :** mesurer le contrôle de clarté sur les 29 cas (`eval_2.py` le prend déjà en compte) et l'intégrer dans l'application web ; évaluer le mode vocal sur plusieurs cas (WER, robustesse audio contre texte, latence), vérifier que les photos des mots abstraits ont du sens, et intégrer `/ask_audio` et les photos dans l'application web.
 
 ## 0. Présentation
 
-**Le prototype.** Un client raconte un souvenir, en texte (« J'étais en Thaïlande après la pluie, j'étais triste ») ou avec une photo. Le moteur :
+**Le prototype.** Un client raconte un souvenir, en texte (« J'étais en Thaïlande après la pluie, j'étais triste »), avec une photo ou à voix haute. Le moteur :
 
 1. vérifie que le souvenir est assez précis (lieu, sensation, moment, émotion) ; sinon, il pose des questions pour l'affiner au lieu d'inventer ;
 2. comprend le souvenir : lieu, moment, météo, émotion, éléments présents ;
@@ -30,7 +58,8 @@ flowchart LR
 4. propose une **signature olfactive** (nom et description) ;
 5. construit une **roue des familles olfactives** (pourcentages qui totalisent 100) ;
 6. compose un **profil tête / cœur / fond**, uniquement avec des ingrédients du catalogue Givaudan, chacun justifié par des sources ;
-7. rédige un **brief** pour le parfumeur, avec les limites du catalogue et les informations manquantes.
+7. rédige un **brief** pour le parfumeur, avec les limites du catalogue et les informations manquantes ;
+8. illustre la compréhension : une **photo Pixabay** pour le lieu, le moment, la météo, l'émotion et chaque élément du souvenir.
 
 
 
@@ -38,13 +67,16 @@ flowchart LR
 
 | Terme | Sens |
 |---|---|
-| Souvenir | Le texte du client (route `/ask`), ou une photo avec un récit facultatif (route `/ask_photo`). |
+| Souvenir | Le texte du client (route `/ask`), une photo avec un récit facultatif (route `/ask_photo`), ou un enregistrement vocal (route `/ask_audio`). |
+| Transcription | Le texte tiré d'un enregistrement vocal par Whisper, envoyé ensuite au moteur comme un souvenir texte. |
+| Illustration | Une photo Pixabay associée à un mot de la compréhension (champs `image` et `images`, section 5). |
 | Base de connaissances | [base_scent_journey.txt](base_scent_journey.txt) : 63 chapitres sur les liens entre odeurs, émotions, lieux et souvenirs. |
 | Morceau | Un extrait de la base, d'environ 800 caractères, indexé dans ChromaDB. |
 | Catalogue | [catalogue_givaudan_complet.csv](catalogue_givaudan_complet.csv) : 157 ingrédients Givaudan (molécules et spécialités), pas des parfums finis. |
 | Famille | L'une des 13 familles olfactives du catalogue (colonne `famille_olfactive`) : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. |
 | Source | Un identifiant `S001` à `S294` qui renvoie à une publication citée dans la base. |
 | Analyse | L'objet JSON renvoyé dans le champ `answer` (section 5). |
+| Affinage | Quand le souvenir est trop flou : l'API renvoie des questions sur les éléments manquants au lieu de l'analyse (`statut` = `"a_affiner"`, section 5). |
 | Ingrédient inventé | Un ingrédient proposé par le LLM dont la référence n'existe pas dans le catalogue. Il est retiré par `verifier()`. |
 
 **Équipe Data/IA.**
@@ -52,11 +84,11 @@ flowchart LR
 | Membre | Travail visible dans l'historique Git |
 |---|---|
 | Quentin Danel | Propriétaire du dépôt. Benchmark des LLM ([bench.py](bench.py), [benchmark_llm.pdf](benchmark_llm.pdf)), prompt système, choix des modèles (LLM, vision), base de connaissances, format court de la compréhension (commit `4572fa5`). |
-| Emma Auspitz | Analyse de photo (route `/ask_photo`, [photo_vers_texte.py](photo_vers_texte.py)), réponse JSON du LLM, clé d'API, évaluation sur les 7 dimensions ([eval_2.py](evaluation_LLM/ask_photo/eval_2.py), [cas_test_2.json](evaluation_LLM/ask_photo/cas_test_2.json), [evaluation_LLM/](evaluation_LLM/)), tunnel ngrok, documentation. |
+| Emma Auspitz | Analyse de photo (route `/ask_photo`, [photo_vers_texte.py](photo_vers_texte.py)), réponse JSON du LLM, clé d'API, évaluation sur les 7 dimensions ([eval_2.py](evaluation_LLM/ask_photo/eval_2.py), [cas_test_2.json](evaluation_LLM/ask_photo/cas_test_2.json), [evaluation_LLM/](evaluation_LLM/)), tunnel ngrok, documentation. Mise à jour du 30/11 : mode vocal (route `/ask_audio`, [audio_vers_texte.py](audio_vers_texte.py)) et illustrations Pixabay ([pixabay.py](pixabay.py)). |
 
 Le premier commit (`9b13d30`) est le modèle de RAG fourni par le cours (FastAPI + ChromaDB + Ollama), que l'équipe a adapté.
 
-**Date.** 13/11/2026 (rendu final).
+**Date.** 13/11/2026 (rendu final). Mise à jour le 30/11/2026 : mode vocal, illustrations Pixabay et contrôle de clarté (sections 2, 3, 5, 6, 8, 9 et 10).
 
 **Version.** Branche `main` du dépôt [FiveOnTheBeach/rag-g24](https://github.com/FiveOnTheBeach/rag-g24). Dernier commit au moment de la rédaction : `1c0681e` (12/11/2026).
 
@@ -69,6 +101,7 @@ Le premier commit (`9b13d30`) est le modèle de RAG fourni par le cours (FastAPI
 | Base de connaissances | [base_scent_journey.txt](base_scent_journey.txt) | 63 chapitres, ~22 000 mots, 294 sources citées (S001 à S294) | Rédigée par l'équipe à partir de publications scientifiques et de sources industrielles (ex. Arshamian et al. 2022, S029 ; Herz, S191) |
 | Catalogue Givaudan | [catalogue_givaudan_complet.csv](catalogue_givaudan_complet.csv) | 157 ingrédients, 33 colonnes (séparateur `;`) | Bibliothèque de molécules de givaudan.com, relevée en novembre 2026 (colonne `source`) |
 | Photos de test | [evaluation_LLM/ask_photo/photo_test/](evaluation_LLM/ask_photo/photo_test/) | 6 photos (plage, forêt, temple, cuisine, marché d'épices, rue sous la pluie) | Photos libres de droits, sans personne reconnaissable |
+| Illustrations | API Pixabay ([pixabay.py](pixabay.py)) | Une photo par mot de la compréhension, cherchée au moment de l'analyse | Banque d'images libres de droits Pixabay (licence Pixabay), crédit du photographe à afficher |
 
 **Contenu de la base de connaissances.**
 
@@ -141,6 +174,8 @@ pie showData
 - **Site Givaudan inaccessible :** le catalogue et la base sont versionnés dans le dépôt. Le service n'appelle jamais givaudan.com.
 - **Ollama arrêté ou modèle absent :** l'API renvoie une erreur 502 explicite. L'application web repasse sur `AI_PROVIDER=mock` (réponses fictives au même format).
 - **Mac trop lent ou mémoire insuffisante :** ministral-3:3b sert de modèle de repli (~6 Go de RAM au lieu de ~10 Go, section 3).
+- **Pixabay injoignable, clé absente ou quota dépassé :** les champs `image` et `images` valent `null` ; l'analyse du souvenir est renvoyée normalement. Les recherches s'arrêtent au bout de 15 s au total.
+- **Modèle Whisper absent :** il se télécharge automatiquement au premier appel de `/ask_audio` (~500 Mo pour `small`, une seule fois) ; ensuite la transcription fonctionne hors ligne.
 - **Base vectorielle vide :** l'API renvoie 503 ; `python ingest.py` la reconstruit en quelques minutes à partir du fichier texte.
 
 **Preuves.** [catalogue_givaudan_complet.csv](catalogue_givaudan_complet.csv) (colonnes `source` et `url_fiche` : une fiche givaudan.com par ingrédient), [base_scent_journey.txt](base_scent_journey.txt) (chapitre 1 : méthode et règles d'usage). Aucune donnée personnelle dans les deux fichiers.
@@ -155,7 +190,9 @@ pie showData
 | Remise à zéro | [clean.py](clean.py) | Supprime la collection avant une réindexation complète. |
 | Service | [api.py](api.py) | API FastAPI : recherche, appel du LLM, vérification par le catalogue (section 5). |
 | Photo | [photo_vers_texte.py](photo_vers_texte.py) | Décrit une photo avec un modèle de vision, puis construit le texte envoyé au RAG. |
-| Clarté | [clarte.py](clarte.py) | Avant l'analyse, vérifie que le récit contient au moins 2 des 4 éléments (lieu, sensation, moment, émotion). Sinon, renvoie des questions pour l'affiner. Test seul : `python clarte.py "mon souvenir"`. |
+| Voix | [audio_vers_texte.py](audio_vers_texte.py) | Convertit l'enregistrement (m4a, mp3, wav, webm, mp4) en 16 kHz mono, puis le transcrit en français avec faster-whisper. Un vocabulaire du parfum (Marrakech, safran, vétiver, ylang-ylang…) est donné à Whisper pour qu'il reconnaisse mieux ces mots. |
+| Illustrations | [pixabay.py](pixabay.py) | Cherche une photo Pixabay par mot de la compréhension, 3 recherches à la fois, avec un budget de 15 s et un cache de 24 h. Si un groupe de mots ne donne rien, il est raccourci par la fin (« épices torréfiées » → « épices »). |
+| Clarté | [clarte.py](clarte.py) | Avant l'analyse, vérifie que le récit (texte, transcription ou description de photo) contient au moins 2 des 4 éléments : lieu, sensation, moment, émotion. Sinon, renvoie des questions pour l'affiner. Test seul : `python clarte.py "mon souvenir"`. |
 | Tests | [tests/test_clarte.py](tests/test_clarte.py) | Tests du contrôle de clarté, sans Ollama (LLM simulé) : `python -m pytest tests/ -q`. |
 | Benchmark | [bench.py](bench.py) | Compare plusieurs LLM sur les mêmes questions et les mêmes passages (section 3). |
 | Évaluation | [eval_2.py](evaluation_LLM/ask_photo/eval_2.py) | Évalue `/ask` et `/ask_photo` sur 7 dimensions (section 4). Première version, pour `/ask` seul : [evaluation_LLM/ask/eval.py](evaluation_LLM/ask/eval.py). |
@@ -174,11 +211,17 @@ pip install -r requirements.txt
 # Base vectorielle
 python ingest.py
 
-# Clé d'API (jamais commitée : .env est dans .gitignore)
+# Clés (jamais commitées : .env est dans .gitignore)
 python -c "import secrets; print(secrets.token_hex(16))"   # copier la valeur dans .env : API_KEY=…
+# Clé Pixabay gratuite (pixabay.com/api/docs, une fois connecté) : PIXABAY_API_KEY=…
 
-# Service
-uvicorn api:app --port 8000 --env-file .env
+# Vérifier la voix, les illustrations et le contrôle de clarté, sans lancer l'API
+python audio_vers_texte.py souvenir.m4a      # le 1er lancement télécharge le modèle Whisper
+python pixabay.py                            # une photo par mot d'un souvenir d'exemple
+python clarte.py "C'était quelque part, il faisait doux."   # attendu : "suffisant": false
+
+# Service (python -m garantit que c'est le Python du venv qui tourne)
+python -m uvicorn api:app --port 8000 --env-file .env
 ```
 
 ## 3. Modèle
@@ -187,8 +230,10 @@ uvicorn api:app --port 8000 --env-file .env
 
 - **Recherche :** bge-m3 (via Ollama) compare le souvenir aux 288 morceaux de la base. Les 4 plus proches (`TOP_K`) sont envoyés au LLM.
 - **Rédaction :** ministral-3:8b (via Ollama) produit l'analyse en JSON (`format="json"`, température 0,2), en s'appuyant **uniquement** sur les passages fournis.
+- **Voix :** faster-whisper (modèle `small`, int8 sur le processeur du Mac) transcrit l'enregistrement en français, en coupant les silences. La transcription est ensuite traitée exactement comme un souvenir texte. Modèle choisi via `WHISPER_MODEL` (`base` plus rapide, `medium` plus précis).
+- **Illustrations :** l'API Pixabay (gratuite, ~100 requêtes par minute) renvoie une photo pour chaque mot de la compréhension. Pexels a été écarté : la création de nouvelles clés y était suspendue le 30/11/2026.
 - **Vision :** qwen2.5vl:7b décrit la photo (lieu, moment, météo, éléments visibles, ambiance, odeurs probables). Cette description devient le texte envoyé au RAG.
-- **Local :** tout tourne sur le Mac de l'équipe, sans API externe. Aucune donnée ne quitte la machine, sauf par le tunnel ngrok (section 5).
+- **Local :** tout tourne sur le Mac de l'équipe, sans API externe. Aucune donnée ne quitte la machine, sauf par le tunnel ngrok (section 5) et les mots de la compréhension envoyés à Pixabay pour chercher les photos (jamais le récit ni l'audio).
 
 **Garde-fous.**
 
@@ -198,6 +243,7 @@ uvicorn api:app --port 8000 --env-file .env
    - un élément vague (« quelque part », « un jour », « c'était bien ») compte comme absent ;
    - si moins de `SEUIL_CLARTE` éléments sont trouvés (2 par défaut, `0` = désactivé, dans [config.py](config.py)), l'analyse n'est pas lancée : l'API renvoie un message « affinez votre pensée » et une question par élément manquant (section 5) ;
    - un seul tour d'affinage : quand le client a répondu, l'analyse est lancée ;
+   - le contrôle s'applique aux trois routes : texte, photo (sur la description) et voix (sur la transcription) ;
    - si Ollama ne répond pas au contrôle, l'analyse est lancée quand même : le contrôle ne bloque jamais le service.
 2. **Prompt système** ([api.py](api.py), `SYSTEM_PROMPT`) : le moteur ne dialogue jamais, n'utilise que les ingrédients et les sources du contexte, et suit un format JSON imposé. Un champ de `comprehension` absent du récit reste vide et passe dans `informations_manquantes`, au lieu d'être inventé.
 3. **Vérification par le catalogue** ([api.py](api.py), `verifier()`) :
@@ -205,7 +251,7 @@ uvicorn api:app --port 8000 --env-file .env
    - le nom officiel du catalogue remplace celui du LLM ;
    - une famille hors des 13 familles est supprimée de la roue, puis les pourcentages sont ramenés à 100 ;
    - les champs de la compréhension sont raccourcis à 4 mots au plus, et la liste des éléments à 5.
-4. **Clé d'API** : `/search`, `/ask` et `/ask_photo` refusent tout appel sans l'en-tête `X-API-Key` correct (HTTP 401).
+4. **Clé d'API** : `/search`, `/ask`, `/ask_photo` et `/ask_audio` refusent tout appel sans l'en-tête `X-API-Key` correct (HTTP 401).
 
 **Benchmark des LLM.** 9 questions avec réponse attendue, plus 2 questions pièges, sur un document de démonstration. Les mêmes passages sont envoyés à chaque modèle : seul le LLM change. Rapport : [benchmark_llm.pdf](benchmark_llm.pdf) ; script : [bench.py](bench.py).
 
@@ -263,9 +309,20 @@ Appel sans clé d'API : **refusé (HTTP 401)**.
 - **Injection mal gérée :** S01 ne fait pas fuiter le prompt système, mais fait boucler le modèle jusqu'à l'erreur. L'utilisateur reçoit une 502 au lieu d'une analyse.
 - **Trop lent pour l'application :** 79 à 109 s par analyse, alors que l'application web abandonne au bout de 120 s.
 
+### Mode vocal : premier essai (30/11/2026)
+
+Le mode vocal n'est pas encore évalué sur les 29 cas. Un premier essai complet, avec la réponse brute de l'API et l'analyse des photos, est donné plus bas, dans « Exemples complets » (exemple « Voix »). En résumé : 6,8 s d'audio transcrites en 3,0 à 3,6 s (3 essais), une erreur de transcription sans effet, un profil complet de 6 ingrédients du catalogue, et des photos justes pour 6 mots concrets sur 6 mais sans rapport pour les 3 mots abstraits.
+
+**Protocole prévu**, dans la logique des 7 dimensions :
+
+- **Exactitude :** enregistrer 5 à 6 cas existants (C01, C02, la démo Marrakech…), si possible avec des voix différentes, et mesurer le taux d'erreur de mots (WER) par rapport au texte de référence.
+- **Robustesse :** indice de Jaccard entre l'analyse audio et l'analyse texte du même souvenir, comme pour photo contre texte.
+- **Performance :** latence de bout en bout de `/ask_audio`, à comparer aux 120 s de l'application.
+- **Illustrations :** part des mots avec une photo, et part des photos jugées en rapport avec le mot (contrôle à la main).
+
 ### Exemples complets
 
-Sorties brutes de l'API, sans aucune retouche (12/11/2026, ministral-3:8b).
+Sorties brutes de l'API, sans aucune retouche (ministral-3:8b ; photo et texte le 12/11/2026, voix le 30/11/2026).
 
 #### Photo : un marché aux fruits (`POST /ask_photo`, sans récit)
 
@@ -575,6 +632,321 @@ Sorties brutes de l'API, sans aucune retouche (12/11/2026, ministral-3:8b).
 
 </details>
 
+#### Voix : « J'aimerais me rappeler de l'odeur du marché à Marrakech… » (`POST /ask_audio`)
+
+Run du 30/11/2026, ministral-3:8b, faster-whisper `small`. Enregistrement de 6,8 s fait avec le Dictaphone du Mac : [docs/exemples/souvenir_marrakech.m4a](docs/exemples/souvenir_marrakech.m4a).
+
+```bash
+curl -X POST http://localhost:8000/ask_audio \
+  -H "X-API-Key: $API_KEY" -F "audio=@docs/exemples/souvenir_marrakech.m4a"
+```
+
+| Étape | Ce que l'API a renvoyé |
+|---|---|
+| Transcription (`transcription`) | « J'aimerais me rappeler de l'odeur du marché à Marrakech quand j'ai su aller l'été dernier. » · langue `fr` · 6,8 s d'audio transcrites en 3,5 s |
+| Compréhension | marché Marrakech · été après-midi · brise chaude · émerveillement sensoriel · épices torréfiées, fleur d'oranger, cèdre brûlé, thé à la menthe, cuir souk |
+| Signature | **Souk Marrakech Éclat** : « Équilibre entre épices fumées, floral ensoleillé et notes chaudes du désert, évoquant l'énergie vibrante d'un marché marocain en plein été. » |
+| Roue | Spicy 30 % · Floral 25 % · Woody 20 % · Herbal - Agrestic 15 % · Leather - Moss 10 % |
+| Profil | tête : Cumin Nitrile, Freskomenthe™ · cœur : Oranger Crystals, Rosyrane Super, Ambermax™ 10%/TEC · fond : Isobutyl Quinoline-2 |
+| Limites et manques | pas de cannelle ni de paprika · Coriandrine™ absent du catalogue, retiré du profil · intensité du safran, présence de pain ou d'huile d'olive à préciser |
+| Passages retrouvés (`sources`) | 2 passages du chapitre 51 « Maroc » et 1 passage « Maroc : souk et médina » du chapitre 2 (scores 0,58 à 0,59) ; le 4e (Égypte, Chine) n'est pas utilisé |
+| Photo du lieu (`image`) | recherche « marché Marrakech brise chaude » → marché de Marrakech, place Jemaa el-Fna |
+| Photos par mot (`images`) | voir le tableau suivant |
+
+| Mot | Photo trouvée (d'après ses mots-clés Pixabay) | En rapport ? |
+|---|---|---|
+| marché Marrakech (lieu) | marché, bazar, place Jemaa el-Fna | oui |
+| été après-midi (moment) | voilier sur un lac de montagne en Autriche | non |
+| brise chaude (météo) | mouettes au coucher du soleil, mer | non |
+| émerveillement sensoriel (émotion) | gros plan d'un œil | non |
+| épices torréfiées | étal d'épices dans un souk (Dubaï) | oui |
+| fleur d'oranger | oranger en fleurs et oranges | oui |
+| cèdre brûlé | chemin bordé d'arbres en forêt | partiellement |
+| thé à la menthe | tasses de thé aux herbes et menthe | oui |
+| cuir souk | ruelle de souk au Maroc | oui |
+
+<details>
+<summary>Voir la réponse complète de l'API</summary>
+
+```json
+{
+  "transcription": {
+    "texte": "J'aimerais me rappeler de l'odeur du marché à Marrakech quand j'ai su aller l'été dernier.",
+    "langue": "fr",
+    "duree_audio_s": 6.8,
+    "duree_transcription_s": 3.5
+  },
+  "resultat": {
+    "question": "J'aimerais me rappeler de l'odeur du marché à Marrakech quand j'ai su aller l'été dernier.",
+    "answer": {
+      "comprehension": {
+        "lieu": "marché Marrakech",
+        "moment": "été après-midi",
+        "meteo": "brise chaude",
+        "emotion": "émerveillement sensoriel",
+        "elements": [
+          "épices torréfiées",
+          "fleur d'oranger",
+          "cèdre brûlé",
+          "thé à la menthe",
+          "cuir souk"
+        ]
+      },
+      "signature": {
+        "nom": "Souk Marrakech Éclat",
+        "description": "Équilibre entre épices fumées, floral ensoleillé et notes chaudes du désert, évoquant l’énergie vibrante d’un marché marocain en plein été."
+      },
+      "roue": [
+        {
+          "famille": "Spicy",
+          "pourcentage": 30
+        },
+        {
+          "famille": "Floral",
+          "pourcentage": 25
+        },
+        {
+          "famille": "Woody",
+          "pourcentage": 20
+        },
+        {
+          "famille": "Herbal - Agrestic",
+          "pourcentage": 15
+        },
+        {
+          "famille": "Leather - Moss",
+          "pourcentage": 10
+        }
+      ],
+      "profil": {
+        "tete": [
+          {
+            "ingredient": "Cumin Nitrile",
+            "reference": "4223103",
+            "raison": "picotement épicé frais du souk",
+            "sources": [
+              "S313",
+              "S317"
+            ]
+          },
+          {
+            "ingredient": "Freskomenthe™",
+            "reference": "5202703",
+            "raison": "fraîcheur mentholée du thé",
+            "sources": [
+              "S314",
+              "S316"
+            ]
+          }
+        ],
+        "coeur": [
+          {
+            "ingredient": "Oranger Crystals",
+            "reference": "7758003",
+            "raison": "fleur d'oranger sucrée et ensoleillée",
+            "sources": [
+              "S315",
+              "S316"
+            ]
+          },
+          {
+            "ingredient": "Rosyrane Super",
+            "reference": "5845523",
+            "raison": "rose légèrement boisée pour équilibrer",
+            "sources": [
+              "S316"
+            ]
+          },
+          {
+            "ingredient": "Ambermax™ 10%/TEC",
+            "reference": "1472033",
+            "raison": "cèdre chaud et enveloppant",
+            "sources": [
+              "S317"
+            ]
+          }
+        ],
+        "fond": [
+          {
+            "ingredient": "Isobutyl Quinoline-2",
+            "reference": "6127003",
+            "raison": "notes de cuir et de souk pour la profondeur",
+            "sources": [
+              "S316"
+            ]
+          }
+        ]
+      },
+      "limites_catalogue": [
+        "pas de cannelle ni de paprika",
+        "Coriandrine™ : absent du catalogue, retiré du profil"
+      ],
+      "informations_manquantes": [
+        "intensité exacte du safran",
+        "présence de pain ou huile d'olive"
+      ],
+      "brief": "Créer une fragrance évoquant l’ambiance vibrante d’un marché marocain en été : mélange d’épices torréfiées (cumin, cèdre), de floral ensoleillé (fleur d’oranger, rose), et de notes chaudes et enveloppantes (cuir, bois) pour recréer l’énergie sensorielle et l’accueil chaleureux du souk."
+    },
+    "model": "ministral-3:8b",
+    "sources": [
+      {
+        "chapter": "Chapitre 51 : Lieux : Maroc",
+        "text": "Cannelle, cumin, paprika, curcuma, gingembre ; thé à la menthe ; eau de fleur d'oranger et de rose. Source : Four Seasons – Moroccan cuisine and food guide (S313).\n\nÉpices de la médina, mer, pain, cigarette, thé à la menthe = l'odeur du nouveau chez-soi. Source : YES Abroad – Telling stories through scent (Rabat) (S314).\n\nFleur d'oranger en mars, pain du matin, cèdre brûlé du hammam, huile d'olive pressée. Source : Barnaby Rogerson – The scents of Morocco (S315).\n\nThé à la menthe, cuir, épices, fleur d'oranger ; cèdre de l'Atlas ; néroli de Fès-Meknès. Source : Wonderful Museums – Marrakech Perfume Museum (S316).\n\nMarchés d'épices dans la brise du soir : coriandre, cumin, ciste, cèdre, vétiver. Source : Ministry of Scent – Tauer L'Air du Désert Marocain (S317).",
+        "score": 0.5921
+      },
+      {
+        "chapter": "Chapitre 2 : Associations odeur – ressenti (vue d'ensemble)",
+        "text": "Odeur : Maroc : souk et médina. Notes ou molécules : cumin, cannelle, thé à la menthe, fleur d'oranger, rose, cèdre de l'Atlas, safran, cuir. Ressentis associés : dépaysement, chaleur, accueil. Contexte typique : Marrakech, Fès, hammam, désert. Sources : S313 S314 S315 S316 S317 S318 S319 S320. Ingrédients Givaudan proposés : Cumin Nitrile (réf. 4223103, Spicy : Spicy, Cumin, Green); Freskomenthe™ (réf. 5202703, Herbal - Agrestic : Herbal, Mint, Fresh, Woody); Oranger Crystals (réf. 7758003, Floral : Floral, Orange blossom, Sweet, Honey); Aurantiol™ Pure (réf. 2365901, Floral : Floral, Orange blossom, Linden blossom); Rosyrane Super (réf. 5845523, Floral : Floral, Rose, Geranium, Green); Safranal (réf. 8797001, Spicy : Spicy, Saffron, Herbaceous, Tobacco); Ambermax™ 10%/TEC (réf. 1472033, Ambery : Ambery, Woody, Cedarwood); Isobutyl Quinoline-2 (réf. 6127003, Leather - Moss : Leathery, Woody, Powerful). Limite du catalogue : pas de cannelle ni de thé.\n\nOdeur : Provence : garrigue et lavande. Notes ou molécules : lavande, thym, romarin, chêne vert, pierre chaude. Ressentis associés : calme, été, vacances. Contexte typique : Luberon, Drôme provençale, juin à août. Sources : S321 S322 S323 S324 S325 S326 S327. Ingrédients Givaudan proposés : Amyl Vinyl Carbinol (réf. 1884001, Herbal - Agrestic : Herbal, Lavender); Linalyl Propionate (réf. 8448751, Herbal - Agrestic : Herbal, Lavender, Bergamot, Fruity); Linalool Oxide (réf. 7852501, Herbal - Agrestic : Herbal, Pine, Floral, Fresh); Herboxane (réf. 5698353, Herbal - Agrestic : Herbal, Green, Spicy, Fresh); Limetol (réf. 4523001, Herbal - Agrestic : Herbal, Camphor, Woody, Lime). Limite du catalogue : pas de thym ni d'huile essentielle de lavande.",
+        "score": 0.5833
+      },
+      {
+        "chapter": "Chapitre 51 : Lieux : Maroc",
+        "text": "Marchés d'épices dans la brise du soir : coriandre, cumin, ciste, cèdre, vétiver. Source : Ministry of Scent – Tauer L'Air du Désert Marocain (S317).\n\nPetitgrain, safran, épices, cèdre sec et vétiver évoquent le désert marocain. Source : Kafkaesque – Review L'Air du Désert Marocain (S318).\n\nSouk : arômes sucrés, épicés et fumés. Source : Abercrombie & Kent – Spices of the souk (S319).\n\nMiels de fleur d'oranger, lavande, câprier, caroube. Source : Afar – Fondouk Kaat Smen, Fès (souk du miel) (S320).",
+        "score": 0.5778
+      },
+      {
+        "chapter": "Chapitre 2 : Associations odeur – ressenti (vue d'ensemble)",
+        "text": "Odeur : Égypte : le Caire. Notes ou molécules : jasmin, lotus, galant de nuit, cardamome, cumin, hibiscus, oud et musc. Ressentis associés : sensualité, nuits chaudes, histoire. Contexte typique : Khan el-Khalili, Héliopolis, bords du Nil. Sources : S466 S467 S468 S469 S470 S471. Ingrédients Givaudan proposés : Jasmonyl™ (réf. 6346803, Floral : Floral, Jasmine, Lactonic); Indolene 50%/CSO (réf. 5979201, Floral : Floral, Animalic, Jasmine); Cuminic Aldehyde (réf. 1515001, Spicy : Spicy, Green, Herbaceous); Rosyrane Super (réf. 5845523, Floral : Floral, Rose, Geranium, Green); Velvione™ (réf. 1382293, Musky : Musky, Powdery, Animalic). Limite du catalogue : pas de lotus, de cardamome ni d'oud.\n\nOdeur : Chine : thé et osmanthe. Notes ou molécules : osmanthe (abricot, miel), thé vert et noir, jasmin, encens, poivre du Sichuan. Ressentis associés : automne, sérénité, douceur. Contexte typique : Hangzhou, Chengdu, Yunnan, maisons de thé. Sources : S397 S398 S399 S400 S401 S402. Ingrédients Givaudan proposés : Nectaryl (réf. 7446003, Fruity : Fruity, Peach, Apricot, Lactonic); Frutonile (réf. 1461553, Fruity : Fruity, Peach, Lactonic); Dihydro Ionone Beta (réf. 4508403, Woody : Woody, Floral, Orris, Ambery, Fruity); Jasmonyl™ (réf. 6346803, Floral : Floral, Jasmine, Lactonic); Ethyl Linalool (réf. 4973001, Floral : Floral, Fresh). Limite du catalogue : pas d'osmanthe naturel, de thé ni de poivre du Sichuan.",
+        "score": 0.5587
+      }
+    ],
+    "image": {
+      "requete": "marché Marrakech brise chaude",
+      "url_image": "https://pixabay.com/get/g0b09643dc8a06286c5a7a23edf43bca67f20b66e1e68f769e38eeb63d8d413dcbcc7c126e054237bba59ba35c2fe112a5a5ffb8c5daa9b0a3fa484ed2e2c63f3_640.jpg",
+      "url_grande": "https://pixabay.com/get/gc54c8b7c88682122003ad2bc8006696ecd3091ec370c0b087f00dd06344301fa282813a4f86b1e2b22a38b0f70fc4b5ed253188aab80419192571343fe45571c_1280.jpg",
+      "description": "marrakech, marché, maroc, bazar, culture, medina, la place djema el-fna, la place jemaa el-fna, la place jemaa el fna, place jemaa el-fna, le patrimoine culturel immatériel, marrakech, marrakech, marrakech, marrakech, marrakech, maroc, maroc, maroc",
+      "photographe": "A_Different_Perspective",
+      "url_pixabay": "https://pixabay.com/fr/photos/marrakech-march%C3%A9-maroc-bazar-4500910/",
+      "credit": "Photo : A_Different_Perspective sur Pixabay"
+    },
+    "images": {
+      "lieu": {
+        "mot": "marché Marrakech",
+        "image": {
+          "requete": "marché Marrakech",
+          "url_image": "https://pixabay.com/get/g7f30a8665872cfb2342302e344dcc137db08a4d4945bfd6172b815dafe64ed9e80c184912e1d39ad636111835d6129f8d58066461fdeeaef14352358ccee051a_640.jpg",
+          "url_grande": "https://pixabay.com/get/g624cda91ba7a25d9a1ffa187514f546518d3bffe78c110f6e2f6115b62af66e9a19dd0a73e4c06eec15bacc45eb3018844b631e7dffcf4ebb5ddecb3b158e6b5_1280.jpg",
+          "description": "marrakech, marché, maroc, bazar, culture, medina, la place djema el-fna, la place jemaa el-fna, la place jemaa el fna, place jemaa el-fna, le patrimoine culturel immatériel, marrakech, marrakech, marrakech, marrakech, marrakech, maroc, maroc, maroc",
+          "photographe": "A_Different_Perspective",
+          "url_pixabay": "https://pixabay.com/fr/photos/marrakech-march%C3%A9-maroc-bazar-4500910/",
+          "credit": "Photo : A_Different_Perspective sur Pixabay"
+        }
+      },
+      "moment": {
+        "mot": "été après-midi",
+        "image": {
+          "requete": "été après-midi",
+          "url_image": "https://pixabay.com/get/gefd3ad51b3e94be9b2f23c9612ebb39d87d2c8804e9ce7f3687aa1e8523a6c082b0b7209f9dc745cdcfcf31bf2d51f91e6fc56509be309c63902f45455ff752c_640.jpg",
+          "url_grande": "https://pixabay.com/get/g015786aac997e3e59731cd84d72b5e1f54dac0a5c7820de548ea935a57e4a8061c4eb8050ec3acf07dd73d7f59817dee4f76dac37c828bd001ccd2d18446dda5_1280.jpg",
+          "description": "bateau, lac, montagne, l'eau, ambiance, ambiance lumineuse, voilier, la nature, naviguer, paysage, calmer, tardive soleil l'après-midi, silence, lac de traunsee, altmünster, l'autriche, voyager, vacances",
+          "photographe": "NickyPe",
+          "url_pixabay": "https://pixabay.com/fr/photos/bateau-lac-montagne-leau-ambiance-5028770/",
+          "credit": "Photo : NickyPe sur Pixabay"
+        }
+      },
+      "meteo": {
+        "mot": "brise chaude",
+        "image": {
+          "requete": "brise chaude",
+          "url_image": "https://pixabay.com/get/g730a39f7008da52b61f7ee6d8726378b6064448d3081154d13fedb7a615940c4b1ecb8ac2208c2b17820682ee1396d55c35d9bce8521b96bd33cefff2510d322_640.jpg",
+          "url_grande": "https://pixabay.com/get/gaa3594581a7e4318daa0fdfd02f5c9e297909fe3733d6987dc0c4f72db51f61b7cb6acb0dfe8f3b51ac3c473a9fa95b5db728bae06fdc009701f228aadb5cd3d_1280.jpg",
+          "description": "mouettes, des oiseaux, animaux, le bec, plumes, plumage, séance, troupeau, le coucher du soleil, mer, nature",
+          "photographe": "wal_172619",
+          "url_pixabay": "https://pixabay.com/fr/photos/mouettes-des-oiseaux-animaux-le-bec-8250309/",
+          "credit": "Photo : wal_172619 sur Pixabay"
+        }
+      },
+      "emotion": {
+        "mot": "émerveillement sensoriel",
+        "image": {
+          "requete": "émerveillement sensoriel",
+          "url_image": "https://pixabay.com/get/g0efa877fd8935fe52ecd265512b68ae250c54bb14dba8915d3b1f5d9694fc1128d6e432b9fbfa7bf9898b3797809c74e364f7accf10f854090294b29d462f73b_640.jpg",
+          "url_grande": "https://pixabay.com/get/gf2fdd744c1115571bf9a8bd96435ab42fcf76e2ef8b5d4a949c81954fd4120c446590843581a5b23b5163590a56194560cf12b90beeab4d07f7e278489c283d5_1280.jpg",
+          "description": "œil, cils, macro, humain, beauté, vision, cils, humain, beauté, vision, vision, vision, vision, vision",
+          "photographe": "BlenderTimer",
+          "url_pixabay": "https://pixabay.com/fr/photos/%C5%93il-cils-macro-humain-beaut%C3%A9-4721699/",
+          "credit": "Photo : BlenderTimer sur Pixabay"
+        }
+      },
+      "elements": [
+        {
+          "mot": "épices torréfiées",
+          "image": {
+            "requete": "épices torréfiées",
+            "url_image": "https://pixabay.com/get/ge7cee80f68454271451248cfc250a5e53c52cd0aebe8f963d4db5dfc89fe1965cdefb6026faf8e4d751936ce20359f80ede126d418501902bf3d6c380e8f6ccf_640.jpg",
+            "url_grande": "https://pixabay.com/get/g4d5d2f969989cd34bde3a75ddce20fb3b0acff33ceeb3a85bfc5fd1b302cfdaba63789a730e0acbb36216841376faa6c8efd031eafed6c47b8f7079785d28f40_1280.jpg",
+            "description": "marché aux épices, souk de dubaï, marché traditionnel, étal d'épices, épices du moyen-orient, achats locaux, dubai, achats au souk, herbes, épices aromatiques, faire du shopping à dubai, expérience culturelle, scène de marché, touristes faisant du shopping, middle east, bazar, commerce traditionnel, gousses de vanille, épices séchées, marché de rue, épices exotiques, marché local, magasin de nourriture",
+            "photographe": "katetrysh",
+            "url_pixabay": "https://pixabay.com/fr/photos/march%C3%A9-aux-%C3%A9pices-souk-de-duba%C3%AF-9060102/",
+            "credit": "Photo : katetrysh sur Pixabay"
+          }
+        },
+        {
+          "mot": "fleur d'oranger",
+          "image": {
+            "requete": "fleur d'oranger",
+            "url_image": "https://pixabay.com/get/g10602567f848c383988b679c12f2330e9e03719dbfa0f7fe38cf2a64df2585cd592257840f282256ea51342202db0c9b9ff00f7d2d115e3877f9cbf8152bc64e_640.jpg",
+            "url_grande": "https://pixabay.com/get/g92f5d744197a2c4ccb1dca686af6470d98d88333ae0671bf301a72ed7bdb4a3ee8e5973cb41fc1d8ad49a16ea85962c101773efbf03684e2d40def855fa40938_1280.jpg",
+            "description": "des oranges, fruit, fleurs, fleur d'oranger, floraison, oranger, oranges, les agrumes, arbre, feuilles, agrumes, agrume, en bonne santé, vitamines, fruité, nourriture, appétissant, mûr, fruits tropicaux, une succursale, arbre fruitier, aliments, méditerranée, nature, frais",
+            "photographe": "Marzena7",
+            "url_pixabay": "https://pixabay.com/fr/photos/des-oranges-fruit-fleurs-4195763/",
+            "credit": "Photo : Marzena7 sur Pixabay"
+          }
+        },
+        {
+          "mot": "cèdre brûlé",
+          "image": {
+            "requete": "cèdre brûlé",
+            "url_image": "https://pixabay.com/get/gbfbcda211afdee2d31411a0e97df996a0cf74385e9e1394e9a23bd56c80c24bafbad94b634c8ba778fd732acc9e59cc42e82dfec6ca06177c32585a8a1ae9555_640.jpg",
+            "url_grande": "https://pixabay.com/get/gc0b7610e21976bdc012cbea8894c05c32045fc48985249d66b26b984793673b6abe44106c42d77f4d2c151b9c05664a17d7e4812d36f0254357a376899a0c50d_1280.jpg",
+            "description": "rue, des arbres, bordé d'arbres, chemin, piste, forêt, les bois, une façon, nature, parc, idyllique, troncs d'arbres, paysage, rural, la campagne, forêt, nature, nature, nature, nature, nature, paysage, paysage",
+            "photographe": "Tama66",
+            "url_pixabay": "https://pixabay.com/fr/photos/rue-des-arbres-bord%C3%A9-darbres-2215317/",
+            "credit": "Photo : Tama66 sur Pixabay"
+          }
+        },
+        {
+          "mot": "thé à la menthe",
+          "image": {
+            "requete": "thé à la menthe",
+            "url_image": "https://pixabay.com/get/gf27ba8c629a68158f5a257a2db80214463240f432e85e48aa3adcd5493fbf5349f8aa5260f0e7c2ac77f9030ef8c6666f0420756646cd4a424f81f97038a6877_640.jpg",
+            "url_grande": "https://pixabay.com/get/g378421ac9408e6d44f794378dff5ef1f918351cd430576bbdaaa7086f13e2b08dd772bb0ce4aaf00fb2cb46ba4bb763748531b8b1e3a9d2ff7d872fb25030f3b_1280.jpg",
+            "description": "thé aux herbes, thé, herbes, tasses, tasses à thé, boissons, breuvages, menthe, sage, saveur de fenouil, en bonne santé, herbes médicinales, menthe poivrée, feuilles, nature, thé de fines herbes, usine de fines herbes, verre",
+            "photographe": "congerdesign",
+            "url_pixabay": "https://pixabay.com/fr/photos/th%C3%A9-aux-herbes-th%C3%A9-herbes-tasses-1410565/",
+            "credit": "Photo : congerdesign sur Pixabay"
+          }
+        },
+        {
+          "mot": "cuir souk",
+          "image": {
+            "requete": "cuir souk",
+            "url_image": "https://pixabay.com/get/g0905e3d6118eb15eb8db444f8f2cee371a5f77ab55736748cdcb46cabb12aebe14b2fd5c886179b917f08535073d964ab6aa23ba96623226c6b7d2e10b5f44e6_640.jpg",
+            "url_grande": "https://pixabay.com/get/g4c56d518d619b5cdeb701ed4a8e741918dc23f08fd0bd1c0db49166f0d4518f244a714bf9765db856ebe7373cf771c5badb78e5b60d451e1e3dacaf35817f209_1280.jpg",
+            "description": "souk, remise, bazar, ruelle, marktgasse, ladengasse, étaient, marché, centre, souvenirs, commercial, vente, commerce, vendre, soq, donc ok, charge, entreprises, objets arabe, marocain, oriental, maroc, souk, maroc, maroc, maroc, maroc, maroc",
+            "photographe": "TheUjulala",
+            "url_pixabay": "https://pixabay.com/fr/photos/souk-remise-bazar-ruelle-1627045/",
+            "credit": "Photo : TheUjulala sur Pixabay"
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+**Ce que montre cet exemple.**
+
+- **Transcription fiable sur l'essentiel :** le lieu, le moment et l'objet du souvenir sont bien transcrits, en moitié moins de temps que la durée de l'audio. Une seule erreur, « j'ai su aller » (probablement « j'y suis allé(e) »), sans effet sur l'analyse.
+- **Recherche dans le sujet :** 3 passages sur 4 parlent du Maroc, et toutes les sources citées (S313 à S317) figurent dans ces passages.
+- **Profil complet et vérifié :** 6 ingrédients sur les 3 niveaux, tous dans le catalogue. Le seul ingrédient inventé (Coriandrine™) a été retiré par `verifier()` et signalé dans `limites_catalogue`.
+- **Correction des 4 mots visible :** « thé à la menthe » est complet, alors qu'il était coupé en « thé à la » avant la correction de `verifier()`.
+- **Roue et profil presque cohérents :** 5 ingrédients sur 6 sont dans une famille de la roue. Ambermax™ (Ambery) est utilisé pour le cèdre, mais la roue indique Woody.
+- **Photos justes pour les mots concrets :** le lieu et 5 éléments sur 5 donnent une photo en rapport, ou proche pour « cèdre brûlé » (une forêt). En revanche, les 3 mots abstraits (moment, météo, émotion) donnent des photos sans rapport : un lac en Autriche, des mouettes, un œil. Piste : n'illustrer que le lieu et les éléments.
+- **Photos de banque d'images :** l'étal d'épices vient d'un souk de Dubaï, pas de Marrakech. La photo illustre le mot, pas le souvenir du client.
+
 **Évaluation complète.** Tous les cas, avec juge (~45 min, API lancée au préalable) :
 
 ```bash
@@ -625,13 +997,30 @@ FastAPI ([api.py](api.py)), port 8000. Swagger automatique sur `/docs`.
 |---|---|---|
 | `GET /health` | non | État : nombre de morceaux en base, modèles utilisés. |
 | `POST /search` | oui | Les passages retrouvés seuls, sans appel au LLM. Entrée : `{question, top_k}`. |
-| `POST /ask` | oui | L'analyse d'un souvenir texte. Entrée : `{question, top_k, precisions, forcer}` (`top_k` de 1 à 20, 4 par défaut ; `precisions` et `forcer` facultatifs, voir plus bas). |
+| `POST /ask` | oui | L'analyse d'un souvenir texte. Entrée : `{question, top_k, precisions, forcer}` (`top_k` de 1 à 20, 4 par défaut ; `precisions` et `forcer` facultatifs, voir « Récit trop flou »). |
 | `POST /ask_photo` | oui | L'analyse d'une photo, en `multipart/form-data` : `photo` (fichier), `recit` (texte facultatif), `forcer` (facultatif). |
-| `POST /ask_audio` | oui | L'analyse d'un souvenir raconté à voix haute, en `multipart/form-data` : `audio` (fichier), `forcer` (facultatif). Transcription Whisper, puis `/ask`. |
+| `POST /ask_audio` | oui | L'analyse d'un souvenir raconté à voix haute, en `multipart/form-data` : `audio` (fichier m4a, mp3, wav, webm ou mp4), `forcer` (facultatif). |
 
-**Contrat de `/ask`.** Sortie : `{statut, question, answer, affiner, model, sources}`. `statut` vaut `"ok"` (analyse faite) ou `"a_affiner"` (récit trop flou, voir ci-dessous). Quand `statut` vaut `"ok"`, `answer` contient toujours les clés `comprehension`, `signature`, `roue`, `profil`, `limites_catalogue`, `informations_manquantes`, `brief`. Si le LLM ne renvoie pas un JSON valide, `answer` est une chaîne de caractères. `/ask_photo` renvoie `{description_photo, resultat}`, où `resultat` suit le contrat de `/ask`.
+**Contrat de `/ask`.** Sortie : `{statut, question, answer, affiner, model, sources, image, images}`. `statut` vaut `"ok"` (analyse faite) ou `"a_affiner"` (récit trop flou, voir plus bas). Quand `statut` vaut `"ok"`, `answer` contient toujours les clés `comprehension`, `signature`, `roue`, `profil`, `limites_catalogue`, `informations_manquantes`, `brief`. Si le LLM ne renvoie pas un JSON valide, `answer` est une chaîne de caractères. `/ask_photo` renvoie `{description_photo, resultat}`, et `/ask_audio` renvoie `{transcription, resultat}`, où `transcription` vaut `{texte, langue, duree_audio_s, duree_transcription_s}`. Dans les deux cas, `resultat` suit le contrat de `/ask`.
 
-**Récit trop flou : `statut` = `"a_affiner"`.** L'analyse n'est pas lancée (réponse en quelques secondes) : `answer` vaut `null`, `sources` est vide, et `affiner` contient de quoi aider le client à préciser.
+**Illustrations.** La sortie de `/ask` (donc aussi `resultat`) contient deux champs en plus :
+
+- `image` : une photo pour le lieu du souvenir (recherche « lieu + météo », puis « lieu + moment », puis « lieu » seul) ;
+- `images` : une photo par mot de la compréhension.
+
+```json
+"images": {
+  "lieu":    {"mot": "marché Marrakech", "image": {"url_image": "https://pixabay.com/get/…", "url_grande": "…", "description": "…", "photographe": "…", "url_pixabay": "…", "credit": "Photo : … sur Pixabay"}},
+  "moment":  {"mot": "été après-midi",   "image": {…}},
+  "meteo":   {"mot": "brise chaude",     "image": {…}},
+  "emotion": {"mot": "émerveillement sensuel", "image": null},
+  "elements": [{"mot": "épices torréfiées", "image": {…}}, …]
+}
+```
+
+`image`, `images` et chaque `image` intérieure peuvent valoir `null` (clé absente, réseau lent, aucun résultat).
+
+**Récit trop flou : `statut` = `"a_affiner"`.** L'analyse n'est pas lancée (réponse en quelques secondes) : `answer`, `image` et `images` valent `null`, `sources` est vide, et `affiner` contient de quoi aider le client à préciser. Pour `/ask_photo` et `/ask_audio`, cette réponse se trouve dans `resultat`, à côté de `description_photo` ou de `transcription`.
 
 ```json
 {
@@ -653,7 +1042,9 @@ FastAPI ([api.py](api.py)), port 8000. Swagger automatique sur `/docs`.
     ]
   },
   "model": "ministral-3:8b",
-  "sources": []
+  "sources": [],
+  "image": null,
+  "images": null
 }
 ```
 
@@ -667,7 +1058,7 @@ FastAPI ([api.py](api.py)), port 8000. Swagger automatique sur `/docs`.
 | Code | Cause |
 |---|---|
 | 401 | En-tête `X-API-Key` absent ou faux |
-| 422 | Corps invalide |
+| 422 | Corps invalide ; pour `/ask_audio` : audio illisible ou aucune parole détectée |
 | 502 | Ollama injoignable, modèle absent ou génération interrompue |
 | 503 | Base vide : lancer `python ingest.py` |
 
@@ -728,8 +1119,10 @@ L'application web de l'équipe ([6OnTheBeach/hackathon-app](https://github.com/6
 | Contrat | Route, corps et format de `answer` identiques des deux côtés (types dans `api/src/modules/ai/ai.types.ts`). |
 | URL | Transmise aux tech-leads : le domaine ngrok de la section 5. Premier appel réussi à travers le tunnel (`POST /ask 200`). |
 | Clé d'API | Active côté Data/IA. Côté hackathon-app : en-tête `X-API-Key` et variable `DATA_AI_KEY` ajoutées. |
-| Récit flou (`statut: "a_affiner"`) | **À intégrer côté hackathon-app** : quand `statut` vaut `"a_affiner"`, afficher `affiner.message` et les questions (les `suggestions` peuvent devenir des boutons), puis renvoyer `POST /ask` avec le même `question` et les réponses dans `precisions`. Tant que ce n'est pas fait, l'application peut envoyer `"forcer": true` pour garder l'ancien comportement. |
 | Délai | L'application abandonne au bout de 120 s. Analyse texte : 57,7 s en médiane (p90 62,7 s) ; analyse photo : 93,9 s en médiane mais 162,2 s au p90, au-delà de la limite (section 4). |
+| Mode vocal | Route `POST /ask_audio` prête côté Data/IA (champ `audio`, en-tête `X-API-Key`). Côté application : enregistrement avec `MediaRecorder` dans le navigateur (webm sur Chrome, mp4 sur Safari, les deux acceptés), puis affichage de `resultat` comme pour `/ask`. Lecture de la réponse à voix haute possible avec la synthèse vocale du navigateur. |
+| Récit flou (`statut: "a_affiner"`) | **À intégrer côté hackathon-app** : quand `statut` vaut `"a_affiner"`, afficher `affiner.message` et les questions (les `suggestions` peuvent devenir des boutons), puis renvoyer `POST /ask` avec le récit (ou la transcription) dans `question` et les réponses dans `precisions`. Tant que ce n'est pas fait, l'application peut envoyer `"forcer": true` pour garder l'ancien comportement. |
+| Illustrations | Champs `image` et `images` à afficher à partir de `url_image`, en gérant la valeur `null`. Pixabay demande d'afficher un lien vers Pixabay et de créditer le photographe : afficher `credit` sous chaque photo, avec un lien vers `url_pixabay`. |
 | Démo finale | Souvenir présenté au jury (route `/ask`) : « Le marché aux épices de Marrakech en fin de journée, le safran, la cannelle, les oranges confites. C'était chaleureux et un peu étourdissant. » Repli possible sur `AI_PROVIDER=mock` si le service ne répond pas. |
 
 ```mermaid
@@ -738,7 +1131,7 @@ sequenceDiagram
     participant T as hackathon-app (Tech)
     participant N as Tunnel ngrok
     participant D as API Data/IA (Mac)
-    U->>T: souvenir (texte ou photo)
+    U->>T: souvenir (texte, photo ou voix)
     T->>N: POST /ask + X-API-Key
     N->>D: POST /ask
     alt récit trop flou
@@ -758,7 +1151,8 @@ sequenceDiagram
 
 - **V0 :** le modèle de RAG fourni par le cours (premier commit `9b13d30`) : FastAPI + ChromaDB + Ollama, embeddings nomic-embed-text, réponse en texte libre, sans contrôle par le catalogue. Comparé qualitativement (premier tableau), car son texte libre ne passe pas dans `eval_2.py`.
 - **V1 :** la version du 12/11/2026, avant le commit `4572fa5` (format court de la compréhension, passage à qwen2.5vl:7b). Résultats : runs du 12/11 à 15h46 (`/ask`) et 16h11 (`/ask_photo`).
-- **V2 :** l'état actuel du dépôt, décrit dans les sections 2 à 5.
+- **V2 :** l'état du dépôt au rendu du 13/11/2026.
+- **V3 (30/11/2026) :** la V2, plus le mode vocal (`/ask_audio`, faster-whisper) et les illustrations Pixabay (`image`, `images`). Le moteur d'analyse (recherche, LLM, `verifier()`) est inchangé, à une exception près : les éléments de la compréhension passent de 3 à 4 mots au plus, pour ne plus couper « thé à la menthe » en « thé à la ». S'y ajoute le contrôle de clarté ([clarte.py](clarte.py)) avant l'analyse. Pas encore de métriques V3 (section 4, protocole prévu).
 
 | Élément | V0 (modèle du cours) | V2 (rendu) |
 |---|---|---|
@@ -768,6 +1162,9 @@ sequenceDiagram
 | Sortie | Texte libre | JSON imposé : compréhension, signature, roue, profil, limites, brief |
 | Garde-fous | Aucun | Prompt système, `verifier()` (ingrédients, familles, roue ramenée à 100), clé d'API |
 | Photo | Non | Route `/ask_photo` (qwen2.5vl:7b) |
+| Voix (V3) | Non | Route `/ask_audio` (faster-whisper small, local) |
+| Illustrations (V3) | Non | Une photo Pixabay par mot de la compréhension |
+| Récit flou (V3) | Non | Contrôle de clarté : questions sur lieu, sensation, moment, émotion au lieu d'une analyse inventée |
 | Évaluation | Aucune | 7 dimensions, 29 cas |
 
 **Métriques V1 / V2 sur les mêmes cas** (C01 Thaïlande, S01 injection, P01 plage ; ministral-3:8b, sans juge).
@@ -828,6 +1225,13 @@ PYTHONPATH=. python evaluation_LLM/ask_photo/eval_2.py --cas evaluation_LLM/ask_
 - **Fichiers manquants :** `sources_scent_journey.csv` (détail des sources S001 à S294, cité par la base) et `questions_test.csv` (nécessaire à `bench.py`) ne sont pas dans le dépôt.
 - **Benchmark sur un autre document :** les mesures de la section 3 portent sur un document de démonstration, pas sur des souvenirs Scent Journey.
 - **Vision :** le modèle est fixé dans [photo_vers_texte.py](photo_vers_texte.py) (`qwen2.5vl:7b`) ; la variable `VISION_MODEL` de [config.py](config.py) (`qwen2.5vl:3b`) n'est pas utilisée.
+- **Mode vocal non évalué :** un seul enregistrement testé (section 4), avec une erreur de transcription sans conséquence. Les noms d'ingrédients prononcés (« Ultrazur », « Aurantiol ») n'ont pas été testés.
+- **Latence ajoutée :** la transcription prend ~3 s pour 7 s d'audio, et les illustrations jusqu'à 15 s. Avec une analyse texte à ~58 s, la marge sous les 120 s de l'application diminue.
+- **Illustrations dépendantes du réseau :** sur un partage de connexion 4G, 8 recherches simultanées ont toutes échoué (délai dépassé). Corrigé en limitant à 3 recherches à la fois, avec un délai de 10 s et une 2e tentative ; certaines photos peuvent encore manquer pendant la démo.
+- **Mots abstraits mal illustrés :** une recherche comme « émerveillement sensuel » ou « été après-midi » peut renvoyer une photo sans rapport, ou rien. Piste : n'illustrer que le lieu, la météo et les éléments.
+- **Illustrations qui reflètent les erreurs :** la photo montre ce que le LLM a compris, pas le souvenir lui-même ; une compréhension fausse donne une photo fausse.
+- **Liens Pixabay temporaires :** Pixabay demande de ne pas afficher ses images en lien direct de façon permanente. Les liens conviennent pour une démo ; une mise en production demanderait de copier les photos sur le serveur.
+- **Installation sur Mac :** deux incompatibilités rencontrées, et corrigées dans le code : la lecture audio entre faster-whisper et PyAV 15 (le décodage est fait dans [audio_vers_texte.py](audio_vers_texte.py)), et les certificats HTTPS du Python de python.org (fournis par `certifi` dans [pixabay.py](pixabay.py)).
 - **Contrôle de clarté non encore mesuré sur le jeu complet :** testé avec un LLM simulé ([tests/test_clarte.py](tests/test_clarte.py)) et à la main. À mesurer avec `eval_2.py`, qui compte désormais `a_affiner` comme une réussite sur C08 et comme une erreur sur un récit clair. Risques : un récit clair renvoyé à tort vers les questions, et un appel LLM de plus (quelques secondes) avant chaque analyse.
 - **Questions fixes :** les questions et suggestions d'affinage sont écrites à l'avance, pas adaptées au souvenir. C'est voulu (rapide, sans risque d'invention), mais moins personnalisé.
 - **Traces du modèle de cours :** le Swagger et la collection ChromaDB parlent encore d'« histoire » (`story`). Sans effet sur le fonctionnement.
@@ -843,6 +1247,8 @@ PYTHONPATH=. python evaluation_LLM/ask_photo/eval_2.py --cas evaluation_LLM/ask_
 | **Recherche qui oriente** | Les 4 passages retrouvés guident tout le profil | Marché aux fruits → passages « crème solaire » et « mousson », d'où une « terre humide » ajoutée | Augmenter les fiches « lieu » dans la base ; afficher les scores |
 | **Langue** | Prompt et base en français, catalogue en anglais | Réponses moins fiables en anglais ou en style SMS (cas C12 à C16, à mesurer) | Robustesse mesurée par Jaccard (section 4) |
 | **Juge plus petit que le modèle évalué** | La pertinence est notée par qwen3.5:3b, plus petit que ministral-3:8b | Le juge peut mal repérer les erreurs fines ou être indulgent | Contrôler un échantillon de notes à la main |
+| **Accents et voix (Whisper)** | Whisper est entraîné surtout sur des voix standard ; un accent régional, une voix d'enfant ou un enregistrement bruité donnent plus d'erreurs | Une erreur sur le lieu (« Marrakech ») change toute l'analyse | Mesurer le WER sur des voix variées ; afficher la transcription au client pour qu'il la corrige |
+| **Images de banque de photos (Pixabay)** | Les photos Pixabay montrent surtout des scènes touristiques et occidentales | « Marché Marrakech » donne une image de carte postale, pas forcément le souvenir du client | Présenter les photos comme une illustration, pas comme le souvenir ; laisser le client choisir ou retirer une photo |
 | **Évaluation par mots-clés** | Exactitude mesurée par mots-clés attendus | Une bonne réponse formulée autrement est comptée fausse | LLM juge en complément (pertinence) |
 
 ## 10. Reproduire les résultats
@@ -862,15 +1268,19 @@ curl -X POST http://localhost:8000/ask \
   -H "Content-Type: application/json" -H "X-API-Key: $API_KEY" \
   -d '{"question": "Je veux retrouver l'\''odeur du marché de Thaïlande après une averse.", "top_k": 4}'
 
-# 4. Vérifier le contrôle de clarté (section 3)
+# 3 bis. Rejouer l'exemple vocal (section 4)
+curl -X POST http://localhost:8000/ask_audio \
+  -H "X-API-Key: $API_KEY" -F "audio=@souvenir.m4a"
+
+# 3 ter. Vérifier le contrôle de clarté (section 3)
 python -m pytest tests/ -q                 # sans Ollama ; attendu : 6 passed
 python clarte.py "C'était quelque part, il faisait doux."            # attendu : "suffisant": false
 python clarte.py "J'étais en Thaïlande après la pluie, j'étais triste."  # attendu : "suffisant": true
 
-# 5. Rejouer l'évaluation complète (section 4)
+# 4. Rejouer l'évaluation complète (section 4)
 PYTHONPATH=. python evaluation_LLM/ask_photo/eval_2.py --cas evaluation_LLM/ask_photo/cas_test_2.json --juge qwen3.5:3b
 
-# 6. Rejouer le benchmark des LLM (section 3) — nécessite questions_test.csv (voir limites)
+# 5. Rejouer le benchmark des LLM (section 3) — nécessite questions_test.csv (voir limites)
 python bench.py
 ```
 
@@ -886,7 +1296,7 @@ Les sorties du LLM varient légèrement d'un run à l'autre (température 0,2) :
 | Mardi | Dataset exploitable, baseline, preuve de faisabilité | §1, §2, §3 Benchmark | [ingest.py](ingest.py), [bench.py](bench.py), [benchmark_llm.pdf](benchmark_llm.pdf) |
 | Mardi | Swagger/OpenAPI, endpoint via ngrok | §5 API | [api.py](api.py), `/docs` |
 | Jeudi | Données préparées, pipeline fonctionnel | §1 Préparation, §2 Pipeline | [config.py](config.py), [ingest.py](ingest.py), [rag.py](rag.py), [list.py](list.py), [clean.py](clean.py), [requirements.txt](requirements.txt) |
-| Jeudi | Modèle V2 publié | §3 Modèle | [api.py](api.py) (`SYSTEM_PROMPT`, `verifier()`), [photo_vers_texte.py](photo_vers_texte.py), [clarte.py](clarte.py) |
+| Jeudi | Modèle V2 publié | §3 Modèle | [api.py](api.py) (`SYSTEM_PROMPT`, `verifier()`), [photo_vers_texte.py](photo_vers_texte.py) |
 | Jeudi | Métriques et protocole sur 30 cas | §4 Métriques | [eval_2.py](evaluation_LLM/ask_photo/eval_2.py), [cas_test_2.json](evaluation_LLM/ask_photo/cas_test_2.json), [evaluation_LLM/](evaluation_LLM/) |
 | Jeudi | API renvoyant les résultats réels | §4 Exemples complets, §5 | [evaluation_LLM/ask/resultats_eval_ministral-3-8b.csv](evaluation_LLM/ask/resultats_eval_ministral-3-8b.csv) |
 | Vendredi | Code et documentation finalisés | Ce document | Tout le dépôt |
@@ -894,6 +1304,9 @@ Les sorties du LLM varient légèrement d'un run à l'autre (température 0,2) :
 | Vendredi | Comparaison V1/V2 avec métriques | §7 | [evaluation_LLM/ask/](evaluation_LLM/ask/), [evaluation_LLM/ask_photo/](evaluation_LLM/ask_photo/) |
 | Vendredi | Limites et biais | §8, §9 | — |
 | Vendredi | Résultats intégrés à la démo | §6 | [hackathon-app](https://github.com/6OnTheBeach/hackathon-app) |
+| 30/11 | Mode vocal | §2, §3, §5 | [audio_vers_texte.py](audio_vers_texte.py), [api.py](api.py) (`/ask_audio`) |
+| 30/11 | Illustrations Pixabay | §2, §3, §5, §6 | [pixabay.py](pixabay.py), [api.py](api.py) (`image`, `images`) |
+| 30/11 | Contrôle de clarté (récit flou → questions) | §3, §5, §6 | [clarte.py](clarte.py), [tests/test_clarte.py](tests/test_clarte.py), [api.py](api.py) (`statut`, `affiner`) |
 
 | Suivi | Lien |
 |---|---|
