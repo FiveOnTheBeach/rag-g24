@@ -18,6 +18,8 @@ import json
 from fastapi import UploadFile, File, Form
 import tempfile
 from photo_vers_texte import analyser_photo, construire_question
+from audio_vers_texte import transcrire_audio
+import os
 
 import csv
 from pathlib import Path
@@ -182,6 +184,23 @@ async def ask_photo(photo: UploadFile = File(...), recit: str = Form("")):
     reponse = ask(AskRequest(question=question))
     return {"description_photo": description, "resultat": reponse}
 
+@app.post("/ask_audio", dependencies=[Depends(verifier_cle)])
+def ask_audio(audio: UploadFile = File(...)):
+    """Analyse d'un souvenir raconté à voix haute : transcription Whisper, puis /ask."""
+    suffixe = Path(audio.filename or "").suffix or ".webm"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffixe) as tmp:
+        tmp.write(audio.file.read())
+        chemin = tmp.name
+    try:
+        transcription = transcrire_audio(chemin)
+    except Exception as exc:
+        raise HTTPException(422, f"Audio illisible : {exc}") from exc
+    finally:
+        os.remove(chemin)
+    if not transcription["texte"]:
+        raise HTTPException(422, "Aucune parole détectée dans l'enregistrement.")
+    reponse = ask(AskRequest(question=transcription["texte"]))
+    return {"transcription": transcription, "resultat": reponse}
 
 if __name__ == "__main__":
     import uvicorn
