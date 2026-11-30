@@ -20,6 +20,7 @@ import tempfile
 from photo_vers_texte import analyser_photo, construire_question
 from audio_vers_texte import transcrire_audio
 import os
+from pixabay import photo_pour_souvenir, images_pour_comprehension
 
 import csv
 from pathlib import Path
@@ -62,7 +63,7 @@ def verifier(answer):
         if isinstance(comp.get(cle), str):
             comp[cle] = " ".join(comp[cle].split("(")[0].split()[:4])
     if isinstance(comp.get("elements"), list):
-        comp["elements"] = [" ".join(str(e).split("(")[0].split()[:3]) for e in comp["elements"][:5]]
+        comp["elements"] = [" ".join(str(e).split("(")[0].split()[:4]) for e in comp["elements"][:5]]
     return answer
 
 SYSTEM_PROMPT = """Tu es le moteur d'analyse de Givaudan Scent Journey. Tu ne dialogues jamais avec l'utilisateur et tu ne poses aucune question.
@@ -83,7 +84,7 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
 }
 Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
 Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
-Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 3 mots chacun."""
+Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun."""
 
 if not config.API_KEY:
     raise RuntimeError(
@@ -121,6 +122,8 @@ class AskResponse(BaseModel):
     answer: dict | str
     model: str
     sources: list[Source]
+    image: dict | None = None    # photo Pixabay du lieu du souvenir
+    images: dict | None = None   # une photo Pixabay par mot de la compréhension
 
 
 def retrieve(question: str, top_k: int) -> list[Source]:
@@ -172,7 +175,11 @@ def ask(req: AskRequest):
     except json.JSONDecodeError:
         answer = cleaned
     answer = verifier(answer)
-    return AskResponse(question=req.question, answer=answer, model=config.LLM_MODEL, sources=sources)
+    comprehension = answer.get("comprehension", {}) if isinstance(answer, dict) else {}
+    image = photo_pour_souvenir(comprehension)
+    images = images_pour_comprehension(comprehension)
+    return AskResponse(question=req.question, answer=answer, model=config.LLM_MODEL,
+                       sources=sources, image=image, images=images)
 
 @app.post("/ask_photo", dependencies=[Depends(verifier_cle)])
 async def ask_photo(photo: UploadFile = File(...), recit: str = Form("")):
