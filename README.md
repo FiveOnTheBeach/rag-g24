@@ -10,6 +10,7 @@ Document de synthèse de la brique Data/IA. Chaque chiffre renvoie à un fichier
 flowchart LR
     A[Souvenir texte] --> K
     B[Photo + récit] --> V[qwen2.5vl:7b<br/>description de la photo] --> K
+    W[Souvenir à voix haute] --> T[Whisper small<br/>transcription] --> K
     K{clarte.py<br/>2 éléments sur 4 ?} -- non --> Q[Questions pour affiner<br/>lieu · sensation · moment · émotion]
     Q -. réponses du client .-> C
     K -- oui --> C
