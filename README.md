@@ -8,17 +8,17 @@ Document de synthèse de la brique Data/IA. Chaque chiffre renvoie à un fichier
 
 ```mermaid
 flowchart LR
-    A[Souvenir texte] --> K
-    B[Photo + récit] --> V[qwen2.5vl:7b<br/>description de la photo] --> K
-    W[Souvenir à voix haute] --> T[faster-whisper small<br/>transcription] --> K
-    K{clarte.py<br/>2 éléments sur 4 ?} -- non --> Q[Questions pour affiner<br/>lieu · sensation · moment · émotion]
-    Q -. réponses du client .-> C
-    K -- oui --> C
-    C[bge-m3<br/>recherche des 4 passages] --> D[(ChromaDB<br/>384 morceaux)]
-    D --> E[ministral-3:8b<br/>analyse JSON]
+    A["Souvenir texte"] --> K
+    B["Photo + récit"] --> V["qwen2.5vl:7b<br/>description de la photo"] --> K
+    W["Souvenir à voix haute"] --> T["faster-whisper small<br/>transcription"] --> K
+    K{"clarte.py<br/>2 éléments sur 4 ?"} -->|non| Q["Questions pour affiner<br/>lieu, sensation, moment, émotion"]
+    Q -.->|réponses du client| C
+    K -->|oui| C["bge-m3<br/>recherche des 4 passages"]
+    C --> D[("ChromaDB<br/>384 morceaux")]
+    D --> E["ministral-3:8b<br/>analyse JSON"]
     E --> F["verifier()<br/>contrôle par le catalogue"]
-    F --> G[Signature · roue · profil · brief]
-    F --> P[Pixabay<br/>une photo par mot de la compréhension]
+    F --> G["Signature, roue, profil, brief"]
+    F --> P["Pixabay<br/>une photo par mot de la compréhension"]
 ```
 
 
