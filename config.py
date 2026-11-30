@@ -23,3 +23,7 @@ API_KEY = os.getenv("API_KEY", "")
 
 # Recherche
 TOP_K = int(os.getenv("TOP_K", "4"))
+
+# Contrôle de clarté (clarte.py) : nombre minimum d'éléments (lieu, sensation,
+# moment, émotion) à trouver dans le récit avant de lancer l'analyse. 0 = désactivé.
+SEUIL_CLARTE = int(os.getenv("SEUIL_CLARTE", "2"))

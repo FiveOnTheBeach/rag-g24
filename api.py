@@ -21,6 +21,7 @@ from photo_vers_texte import analyser_photo, construire_question
 from audio_vers_texte import transcrire_audio
 import os
 from pixabay import photo_pour_souvenir, images_pour_comprehension
+from clarte import evaluer_clarte, ajouter_precisions
 
 import csv
 from pathlib import Path
@@ -83,6 +84,7 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
  "brief": ""
 }
 Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
+Dans "comprehension", ne remplis un champ que s'il est dit dans le récit (ou visible dans la description de photo) : sinon laisse "" et ajoute-le à "informations_manquantes". N'invente jamais un lieu, un moment, une météo ou une émotion.
 Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
 Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun."""
 
@@ -107,8 +109,29 @@ app = FastAPI(
 
 
 class AskRequest(BaseModel):
-    question: str = Field(..., min_length=1, examples=["Comment s'appelle le cheval de Loran ?"])
+    question: str = Field(..., min_length=1, examples=["J'étais en Thaïlande après la pluie, j'étais triste."])
     top_k: int = Field(config.TOP_K, ge=1, le=20, description="Nombre de passages à retrouver")
+    precisions: dict[str, str] | None = Field(
+        None,
+        description="Réponses du client aux questions d'affinage, clés : lieu, sensation, moment, emotion. "
+                    "Quand ce champ est rempli, l'analyse est lancée sans nouveau contrôle (un seul tour d'affinage).",
+        examples=[{"lieu": "à la plage", "emotion": "de la joie"}],
+    )
+    forcer: bool = Field(False, description="True = lance l'analyse même si le récit est flou")
+
+
+class QuestionAffinage(BaseModel):
+    element: str = Field(description="lieu, sensation, moment ou emotion")
+    question: str
+    suggestions: list[str]
+
+
+class Affinage(BaseModel):
+    message: str
+    score: str | None = Field(None, description="Éléments trouvés sur 4, ex. « 1/4 »")
+    elements_detectes: dict[str, str] = Field(description="Élément -> mots du récit qui le prouvent")
+    elements_manquants: list[str]
+    questions: list[QuestionAffinage]
 
 
 class Source(BaseModel):
@@ -118,8 +141,10 @@ class Source(BaseModel):
 
 
 class AskResponse(BaseModel):
+    statut: str = Field("ok", description="« ok » = analyse faite ; « a_affiner » = récit trop flou, voir `affiner`")
     question: str
-    answer: dict | str
+    answer: dict | str | None = None
+    affiner: Affinage | None = None
     model: str
     sources: list[Source]
     image: dict | None = None    # photo Pixabay du lieu du souvenir
@@ -158,12 +183,22 @@ def search(req: AskRequest):
 
 @app.post("/ask", response_model=AskResponse, tags=["histoire"],dependencies=[Depends(verifier_cle)])
 def ask(req: AskRequest):
-    """Répond à une question sur l'histoire à partir des passages retrouvés."""
-    sources = retrieve(req.question, req.top_k)
+    """Analyse un souvenir. Si le récit est trop flou, renvoie statut « a_affiner » et des questions."""
+    question = ajouter_precisions(req.question, req.precisions)
+
+    # 1. Contrôle de clarté (rapide) : évite de lancer l'analyse sur un récit flou
+    if config.SEUIL_CLARTE > 0 and not req.forcer and not req.precisions:
+        clarte = evaluer_clarte(question)
+        if not clarte["suffisant"]:
+            return AskResponse(statut="a_affiner", question=question, model=config.LLM_MODEL,
+                               sources=[], affiner=Affinage(**clarte))
+
+    # 2. Analyse complète (RAG + LLM)
+    sources = retrieve(question, req.top_k)
     context = "\n\n---\n\n".join(f"[{s.chapter}]\n{s.text}" for s in sources)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\nQuestion : {req.question}"},
+        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\nQuestion : {question}"},
     ]
     try:
         answer = rag.chat(messages)
@@ -178,21 +213,21 @@ def ask(req: AskRequest):
     comprehension = answer.get("comprehension", {}) if isinstance(answer, dict) else {}
     image = photo_pour_souvenir(comprehension)
     images = images_pour_comprehension(comprehension)
-    return AskResponse(question=req.question, answer=answer, model=config.LLM_MODEL,
+    return AskResponse(question=question, answer=answer, model=config.LLM_MODEL,
                        sources=sources, image=image, images=images)
 
 @app.post("/ask_photo", dependencies=[Depends(verifier_cle)])
-async def ask_photo(photo: UploadFile = File(...), recit: str = Form("")):
+async def ask_photo(photo: UploadFile = File(...), recit: str = Form(""), forcer: bool = Form(False)):
     with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
         tmp.write(await photo.read())
         chemin = tmp.name
     description = analyser_photo(chemin)
     question = construire_question(description, recit)
-    reponse = ask(AskRequest(question=question))
+    reponse = ask(AskRequest(question=question, forcer=forcer))
     return {"description_photo": description, "resultat": reponse}
 
 @app.post("/ask_audio", dependencies=[Depends(verifier_cle)])
-def ask_audio(audio: UploadFile = File(...)):
+def ask_audio(audio: UploadFile = File(...), forcer: bool = Form(False)):
     """Analyse d'un souvenir raconté à voix haute : transcription Whisper, puis /ask."""
     suffixe = Path(audio.filename or "").suffix or ".webm"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffixe) as tmp:
@@ -206,7 +241,7 @@ def ask_audio(audio: UploadFile = File(...)):
         os.remove(chemin)
     if not transcription["texte"]:
         raise HTTPException(422, "Aucune parole détectée dans l'enregistrement.")
-    reponse = ask(AskRequest(question=transcription["texte"]))
+    reponse = ask(AskRequest(question=transcription["texte"], forcer=forcer))
     return {"transcription": transcription, "resultat": reponse}
 
 if __name__ == "__main__":

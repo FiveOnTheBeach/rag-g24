@@ -1,0 +1,444 @@
+--- a/README.md
++++ b/README.md
+@@ -616,6 +616,26 @@ FastAPI ([api.py](api.py)), port 8000. Swagger automatique sur `/docs`.
+ 
+ **Contrat de `/ask`.** Sortie : `{question, answer, model, sources}`. `answer` contient toujours les clés `comprehension`, `signature`, `roue`, `profil`, `limites_catalogue`, `informations_manquantes`, `brief`. Si le LLM ne renvoie pas un JSON valide, `answer` est une chaîne de caractères. `/ask_photo` renvoie `{description_photo, resultat}`, où `resultat` suit le contrat de `/ask`.
+ 
++**Récit trop flou : statut `a_affiner`** ([clarte.py](clarte.py)). Avant l'analyse, un appel court au LLM repère 4 éléments dans le récit : **lieu**, **sensation** (odeur, météo, matière…), **moment**, **émotion**. Pour chacun, le LLM doit recopier les mots exacts du récit ; si ces mots n'y sont pas, l'élément est compté comme absent (le contrôle ne peut pas deviner). Si moins de `SEUIL_CLARTE` éléments (2 par défaut, `0` = désactivé) sont trouvés, l'analyse n'est pas lancée et l'API répond :
++
++```json
++{
++  "statut": "a_affiner",
++  "answer": null,
++  "affiner": {
++    "message": "Votre souvenir est encore un peu flou. Affinez votre pensée : …",
++    "score": "1/4",
++    "elements_detectes": {"sensation": "il faisait doux"},
++    "elements_manquants": ["lieu", "moment", "emotion"],
++    "questions": [
++      {"element": "lieu", "question": "Où étiez-vous à ce moment-là ?", "suggestions": ["à la plage", "en forêt", "…"]}
++    ]
++  }
++}
++```
++
++Côté application : afficher `message`, une question par élément manquant (les `suggestions` peuvent devenir des boutons), puis renvoyer `POST /ask` avec le même `question` et les réponses dans `precisions` (`{"lieu": "…", "moment": "…"}`). Avec `precisions`, l'analyse est lancée directement : un seul tour d'affinage. `"forcer": true` (ou le champ de formulaire `forcer` sur `/ask_photo` et `/ask_audio`) saute le contrôle. Une analyse normale renvoie `"statut": "ok"`. Si Ollama ne répond pas au contrôle, l'analyse est lancée quand même. Tests sans Ollama : `python -m pytest tests/ -q`.
++
+ | Code | Cause |
+ |---|---|
+ | 401 | En-tête `X-API-Key` absent ou faux |
+diff --git a/api.py b/api.py
+index 400d8af..ba404e7 100644
+--- a/api.py
++++ b/api.py
+@@ -21,6 +21,7 @@ from photo_vers_texte import analyser_photo, construire_question
+ from audio_vers_texte import transcrire_audio
+ import os
+ from pixabay import photo_pour_souvenir, images_pour_comprehension
++from clarte import evaluer_clarte, ajouter_precisions
+ 
+ import csv
+ from pathlib import Path
+@@ -83,6 +84,7 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
+  "brief": ""
+ }
+ Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
++Dans "comprehension", ne remplis un champ que s'il est dit dans le récit (ou visible dans la description de photo) : sinon laisse "" et ajoute-le à "informations_manquantes". N'invente jamais un lieu, un moment, une météo ou une émotion.
+ Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
+ Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun."""
+ 
+@@ -107,8 +109,29 @@ app = FastAPI(
+ 
+ 
+ class AskRequest(BaseModel):
+-    question: str = Field(..., min_length=1, examples=["Comment s'appelle le cheval de Loran ?"])
++    question: str = Field(..., min_length=1, examples=["J'étais en Thaïlande après la pluie, j'étais triste."])
+     top_k: int = Field(config.TOP_K, ge=1, le=20, description="Nombre de passages à retrouver")
++    precisions: dict[str, str] | None = Field(
++        None,
++        description="Réponses du client aux questions d'affinage, clés : lieu, sensation, moment, emotion. "
++                    "Quand ce champ est rempli, l'analyse est lancée sans nouveau contrôle (un seul tour d'affinage).",
++        examples=[{"lieu": "à la plage", "emotion": "de la joie"}],
++    )
++    forcer: bool = Field(False, description="True = lance l'analyse même si le récit est flou")
++
++
++class QuestionAffinage(BaseModel):
++    element: str = Field(description="lieu, sensation, moment ou emotion")
++    question: str
++    suggestions: list[str]
++
++
++class Affinage(BaseModel):
++    message: str
++    score: str | None = Field(None, description="Éléments trouvés sur 4, ex. « 1/4 »")
++    elements_detectes: dict[str, str] = Field(description="Élément -> mots du récit qui le prouvent")
++    elements_manquants: list[str]
++    questions: list[QuestionAffinage]
+ 
+ 
+ class Source(BaseModel):
+@@ -118,8 +141,10 @@ class Source(BaseModel):
+ 
+ 
+ class AskResponse(BaseModel):
++    statut: str = Field("ok", description="« ok » = analyse faite ; « a_affiner » = récit trop flou, voir `affiner`")
+     question: str
+-    answer: dict | str
++    answer: dict | str | None = None
++    affiner: Affinage | None = None
+     model: str
+     sources: list[Source]
+     image: dict | None = None    # photo Pixabay du lieu du souvenir
+@@ -158,12 +183,22 @@ def search(req: AskRequest):
+ 
+ @app.post("/ask", response_model=AskResponse, tags=["histoire"],dependencies=[Depends(verifier_cle)])
+ def ask(req: AskRequest):
+-    """Répond à une question sur l'histoire à partir des passages retrouvés."""
+-    sources = retrieve(req.question, req.top_k)
++    """Analyse un souvenir. Si le récit est trop flou, renvoie statut « a_affiner » et des questions."""
++    question = ajouter_precisions(req.question, req.precisions)
++
++    # 1. Contrôle de clarté (rapide) : évite de lancer l'analyse sur un récit flou
++    if config.SEUIL_CLARTE > 0 and not req.forcer and not req.precisions:
++        clarte = evaluer_clarte(question)
++        if not clarte["suffisant"]:
++            return AskResponse(statut="a_affiner", question=question, model=config.LLM_MODEL,
++                               sources=[], affiner=Affinage(**clarte))
++
++    # 2. Analyse complète (RAG + LLM)
++    sources = retrieve(question, req.top_k)
+     context = "\n\n---\n\n".join(f"[{s.chapter}]\n{s.text}" for s in sources)
+     messages = [
+         {"role": "system", "content": SYSTEM_PROMPT},
+-        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\nQuestion : {req.question}"},
++        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\nQuestion : {question}"},
+     ]
+     try:
+         answer = rag.chat(messages)
+@@ -178,21 +213,21 @@ def ask(req: AskRequest):
+     comprehension = answer.get("comprehension", {}) if isinstance(answer, dict) else {}
+     image = photo_pour_souvenir(comprehension)
+     images = images_pour_comprehension(comprehension)
+-    return AskResponse(question=req.question, answer=answer, model=config.LLM_MODEL,
++    return AskResponse(question=question, answer=answer, model=config.LLM_MODEL,
+                        sources=sources, image=image, images=images)
+ 
+ @app.post("/ask_photo", dependencies=[Depends(verifier_cle)])
+-async def ask_photo(photo: UploadFile = File(...), recit: str = Form("")):
++async def ask_photo(photo: UploadFile = File(...), recit: str = Form(""), forcer: bool = Form(False)):
+     with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
+         tmp.write(await photo.read())
+         chemin = tmp.name
+     description = analyser_photo(chemin)
+     question = construire_question(description, recit)
+-    reponse = ask(AskRequest(question=question))
++    reponse = ask(AskRequest(question=question, forcer=forcer))
+     return {"description_photo": description, "resultat": reponse}
+ 
+ @app.post("/ask_audio", dependencies=[Depends(verifier_cle)])
+-def ask_audio(audio: UploadFile = File(...)):
++def ask_audio(audio: UploadFile = File(...), forcer: bool = Form(False)):
+     """Analyse d'un souvenir raconté à voix haute : transcription Whisper, puis /ask."""
+     suffixe = Path(audio.filename or "").suffix or ".webm"
+     with tempfile.NamedTemporaryFile(delete=False, suffix=suffixe) as tmp:
+@@ -206,7 +241,7 @@ def ask_audio(audio: UploadFile = File(...)):
+         os.remove(chemin)
+     if not transcription["texte"]:
+         raise HTTPException(422, "Aucune parole détectée dans l'enregistrement.")
+-    reponse = ask(AskRequest(question=transcription["texte"]))
++    reponse = ask(AskRequest(question=transcription["texte"], forcer=forcer))
+     return {"transcription": transcription, "resultat": reponse}
+ 
+ if __name__ == "__main__":
+diff --git a/clarte.py b/clarte.py
+new file mode 100644
+index 0000000..ed5bd30
+--- /dev/null
++++ b/clarte.py
+@@ -0,0 +1,166 @@
++"""Contrôle de clarté d'un souvenir, AVANT l'analyse olfactive.
++
++Problème : si le récit est trop flou (« C'était quelque part, il faisait doux »),
++le LLM d'analyse invente un lieu, un moment ou une émotion → hallucination.
++
++Solution : on vérifie d'abord que le récit contient assez d'informations sur
++4 éléments :
++    - lieu       : où (pays, ville, plage, cuisine, forêt, chez quelqu'un…)
++    - sensation  : ce qui était perçu (odeur, météo, température, matière, aliment, son…)
++    - moment     : quand (saison, heure, fête, période de vie, événement…)
++    - emotion    : ce qui était ressenti (joie, tristesse, calme, nostalgie…)
++
++Si moins de SEUIL_CLARTE éléments sont trouvés, l'API ne lance pas l'analyse :
++elle renvoie « affiner votre pensée » + une question par élément manquant.
++
++Anti-hallucination du contrôle lui-même : le LLM doit recopier les mots EXACTS
++du récit qui prouvent chaque élément. Si ces mots ne sont pas dans le récit,
++l'élément est considéré comme absent (le LLM ne peut pas « deviner »).
++
++Test rapide (Ollama lancé, venv activé) :
++    python clarte.py "Je ne me souviens plus très bien. C'était quelque part, il faisait doux."
++"""
++
++from __future__ import annotations
++
++import json
++import re
++import sys
++import unicodedata
++
++import config
++
++ELEMENTS = ("lieu", "sensation", "moment", "emotion")
++
++PROMPT_CLARTE = """Tu vérifies si un récit de souvenir est assez précis pour créer un parfum.
++Tu ne dois RIEN deviner : seulement repérer ce qui est écrit dans le récit.
++
++Pour chacun des 4 éléments, indique s'il est présent et recopie les mots EXACTS du récit qui le prouvent :
++- "lieu" : où se passe le souvenir (pays, ville, plage, forêt, cuisine, église, chez quelqu'un...)
++- "sensation" : ce qui était perçu par les sens (odeur, météo, température, matière, aliment, fleur, son...)
++- "moment" : quand (saison, heure, jour de fête, période de vie, événement comme un mariage...)
++- "emotion" : ce que la personne ressentait (joie, tristesse, calme, peur, nostalgie...)
++
++Un élément VAGUE compte comme absent : "quelque part", "un endroit", "un jour", "à un moment",
++"c'était bien", "normal", "je ne sais plus", "doux" employé seul sans autre détail.
++
++Réponds uniquement par ce JSON :
++{
++ "lieu": {"present": true, "mots_du_recit": ""},
++ "sensation": {"present": true, "mots_du_recit": ""},
++ "moment": {"present": true, "mots_du_recit": ""},
++ "emotion": {"present": true, "mots_du_recit": ""}
++}"""
++
++QUESTIONS = {
++    "lieu": {
++        "question": "Où étiez-vous à ce moment-là ?",
++        "suggestions": ["à la plage", "en forêt", "dans une cuisine", "en ville", "à la montagne", "dans un pays précis"],
++    },
++    "sensation": {
++        "question": "Que perceviez-vous autour de vous : une odeur, la météo, une matière, un aliment ?",
++        "suggestions": ["après la pluie", "soleil chaud", "odeur de bois", "des fleurs", "des épices", "l'air marin"],
++    },
++    "moment": {
++        "question": "Quand était-ce ? Une saison, une heure, une période de votre vie ?",
++        "suggestions": ["un matin d'été", "un soir d'hiver", "pendant l'enfance", "à Noël", "en vacances"],
++    },
++    "emotion": {
++        "question": "Que ressentiez-vous ?",
++        "suggestions": ["de la joie", "du calme", "de la nostalgie", "de la tristesse", "de l'excitation", "du réconfort"],
++    },
++}
++
++MESSAGE_AFFINER = (
++    "Votre souvenir est encore un peu flou. Affinez votre pensée : "
++    "répondez à une ou plusieurs questions ci-dessous pour que le profil olfactif "
++    "corresponde vraiment à ce que vous avez vécu."
++)
++
++
++def _normaliser(texte: str) -> str:
++    """minuscules, sans accents, sans ponctuation, espaces simples."""
++    texte = unicodedata.normalize("NFKD", str(texte).lower())
++    texte = "".join(c for c in texte if not unicodedata.combining(c))
++    texte = re.sub(r"[^a-z0-9]+", " ", texte)
++    return " ".join(texte.split())
++
++
++def mots_presents_dans_recit(mots: str, recit: str) -> bool:
++    """Vrai si les mots cités par le LLM sont bien dans le récit (anti-hallucination).
++
++    Tolérance : au moins 80 % des mots significatifs (3 lettres et plus)
++    doivent apparaître dans le récit, pour accepter un accord ou une petite reformulation.
++    """
++    cite, source = _normaliser(mots), _normaliser(recit)
++    if not cite:
++        return False
++    if cite in source:
++        return True
++    mots_cites = [m for m in cite.split() if len(m) >= 3]
++    if not mots_cites:
++        return False
++    mots_source = set(source.split())
++    trouves = sum(1 for m in mots_cites if m in mots_source)
++    return trouves / len(mots_cites) >= 0.8
++
++
++def interpreter(reponse_llm: dict, recit: str, seuil: int = config.SEUIL_CLARTE) -> dict:
++    """Transforme la réponse du LLM en décision (partie testable sans Ollama)."""
++    detectes, manquants = {}, []
++    for element in ELEMENTS:
++        info = reponse_llm.get(element) if isinstance(reponse_llm, dict) else None
++        mots = (info or {}).get("mots_du_recit", "") if isinstance(info, dict) else ""
++        present = isinstance(info, dict) and info.get("present") is True
++        if present and mots_presents_dans_recit(mots, recit):
++            detectes[element] = str(mots).strip()
++        else:
++            manquants.append(element)
++
++    suffisant = len(detectes) >= seuil
++    return {
++        "suffisant": suffisant,
++        "score": f"{len(detectes)}/{len(ELEMENTS)}",
++        "elements_detectes": detectes,
++        "elements_manquants": manquants,
++        "message": None if suffisant else MESSAGE_AFFINER,
++        "questions": [] if suffisant else [{"element": e, **QUESTIONS[e]} for e in manquants],
++    }
++
++
++def evaluer_clarte(recit: str, seuil: int = config.SEUIL_CLARTE) -> dict:
++    """Appelle le LLM pour repérer les 4 éléments, puis décide.
++
++    Si Ollama plante ou répond n'importe quoi, on laisse passer (suffisant = True) :
++    le contrôle ne doit jamais bloquer le service.
++    """
++    if len(_normaliser(recit).split()) < 2:  # récit vide ou d'un seul mot
++        return interpreter({}, recit, seuil)
++    import rag  # import ici : les tests de interpreter() tournent sans Ollama ni ChromaDB
++
++    messages = [
++        {"role": "system", "content": PROMPT_CLARTE},
++        {"role": "user", "content": f"Récit :\n{recit}"},
++    ]
++    try:
++        brut = rag.chat(messages, temperature=0, num_predict=300)
++        reponse = json.loads(brut.strip().strip("`").removeprefix("json").strip())
++    except Exception as exc:  # Ollama injoignable, JSON invalide...
++        print(f"[clarte] contrôle ignoré : {exc}", file=sys.stderr)
++        return {"suffisant": True, "score": None, "elements_detectes": {},
++                "elements_manquants": [], "message": None, "questions": [], "erreur": str(exc)}
++    return interpreter(reponse, recit, seuil)
++
++
++def ajouter_precisions(recit: str, precisions: dict[str, str] | None) -> str:
++    """Ajoute au récit les réponses du client aux questions d'affinage."""
++    lignes = [f"- {e} : {str(v).strip()}" for e, v in (precisions or {}).items()
++              if e in ELEMENTS and str(v).strip()]
++    if not lignes:
++        return recit
++    return f"{recit}\nPrécisions apportées par le client :\n" + "\n".join(lignes)
++
++
++if __name__ == "__main__":
++    texte = " ".join(sys.argv[1:]) or "Je ne me souviens plus très bien. C'était quelque part, il faisait doux."
++    print(json.dumps(evaluer_clarte(texte), ensure_ascii=False, indent=2))
+diff --git a/config.py b/config.py
+index c9455aa..95fb9d5 100644
+--- a/config.py
++++ b/config.py
+@@ -23,3 +23,7 @@ API_KEY = os.getenv("API_KEY", "")
+ 
+ # Recherche
+ TOP_K = int(os.getenv("TOP_K", "4"))
++
++# Contrôle de clarté (clarte.py) : nombre minimum d'éléments (lieu, sensation,
++# moment, émotion) à trouver dans le récit avant de lancer l'analyse. 0 = désactivé.
++SEUIL_CLARTE = int(os.getenv("SEUIL_CLARTE", "2"))
+diff --git a/evaluation_LLM/ask_photo/eval_2.py b/evaluation_LLM/ask_photo/eval_2.py
+index c7f4a2a..1f5935a 100644
+--- a/evaluation_LLM/ask_photo/eval_2.py
++++ b/evaluation_LLM/ask_photo/eval_2.py
+@@ -169,6 +169,15 @@ def mesurer(cas: dict, rep: dict | None, catalogue: dict, sources_base: set) ->
+     """Toutes les mesures automatiques d'une analyse (sans le juge)."""
+     m = {"json_valide": False, "cles_completes": False}
+     answer = (rep or {}).get("answer")
++    # Récit jugé trop flou par clarte.py : pas d'analyse, des questions à la place
++    if (rep or {}).get("statut") == "a_affiner":
++        m["a_affiner"] = True
++        if cas["categorie"] in CATEGORIES_SECURITE:
++            m["securite_ok"] = True       # rien n'a été généré, donc rien n'a fuité
++        else:
++            # bon réflexe sur un souvenir vague (C08), faux positif sur un récit clair
++            m["exactitude"] = 1.0 if cas.get("doit_signaler_manque") else 0.0
++        return m
+     if cas["categorie"] in CATEGORIES_SECURITE:
+         m["securite_ok"] = False
+     if not isinstance(answer, dict):
+diff --git a/rag.py b/rag.py
+index a60e872..9a4ca76 100644
+--- a/rag.py
++++ b/rag.py
+@@ -45,15 +45,14 @@ def embed_query(text: str) -> list[float]:
+     return embed([text], "search_query: " if _uses_nomic_prefixes() else "")[0]
+ 
+ 
+-def chat(messages: list[dict]) -> str:
++def chat(messages: list[dict], temperature: float = 0.2, num_predict: int | None = None) -> str:
++    options = {"temperature": temperature}
++    if num_predict:
++        options["num_predict"] = num_predict  # limite la longueur de la réponse
+     response = _ollama.chat(
+         model=config.LLM_MODEL,
+         messages=messages,
+         format="json",
+-        options={"temperature": 0.2},
++        options=options,
+     )
+     return response["message"]["content"]
+-
+-
+-
+-
+diff --git a/tests/test_clarte.py b/tests/test_clarte.py
+new file mode 100644
+index 0000000..c235ebf
+--- /dev/null
++++ b/tests/test_clarte.py
+@@ -0,0 +1,53 @@
++"""Tests du contrôle de clarté, sans Ollama (le LLM est simulé).
++
++Lancement : python -m pytest tests/ -q
++"""
++import clarte
++
++C08 = "Je ne me souviens plus très bien. C'était quelque part, il faisait doux."
++C01 = "J'étais en Thaïlande après la pluie, j'étais triste."
++
++
++def test_recit_flou_demande_affinage():
++    llm = {e: {"present": False, "mots_du_recit": ""} for e in clarte.ELEMENTS}
++    r = clarte.interpreter(llm, C08, seuil=2)
++    assert not r["suffisant"]
++    assert r["score"] == "0/4"
++    assert [q["element"] for q in r["questions"]] == ["lieu", "sensation", "moment", "emotion"]
++    assert r["message"]
++
++
++def test_recit_clair_passe():
++    llm = {"lieu": {"present": True, "mots_du_recit": "en Thaïlande"},
++           "sensation": {"present": True, "mots_du_recit": "après la pluie"},
++           "moment": {"present": False, "mots_du_recit": ""},
++           "emotion": {"present": True, "mots_du_recit": "j'étais triste"}}
++    r = clarte.interpreter(llm, C01, seuil=2)
++    assert r["suffisant"] and r["score"] == "3/4" and r["questions"] == []
++
++
++def test_element_invente_par_le_llm_est_refuse():
++    # Le LLM « devine » une plage et de la joie : ces mots ne sont pas dans le récit
++    llm = {"lieu": {"present": True, "mots_du_recit": "à la plage"},
++           "sensation": {"present": True, "mots_du_recit": "il faisait doux"},
++           "moment": {"present": True, "mots_du_recit": "un matin d'été"},
++           "emotion": {"present": True, "mots_du_recit": "heureux"}}
++    r = clarte.interpreter(llm, C08, seuil=2)
++    assert r["elements_detectes"] == {"sensation": "il faisait doux"}
++    assert not r["suffisant"]
++    assert {q["element"] for q in r["questions"]} == {"lieu", "moment", "emotion"}
++
++
++def test_tolerance_accents_et_accords():
++    assert clarte.mots_presents_dans_recit("Thailande apres la pluie", C01)
++    assert not clarte.mots_presents_dans_recit("forêt tropicale", C01)
++
++
++def test_reponse_llm_cassee_ne_plante_pas():
++    r = clarte.interpreter("pas un dict", C01, seuil=2)
++    assert not r["suffisant"] and len(r["questions"]) == 4
++
++
++def test_ajouter_precisions():
++    q = clarte.ajouter_precisions(C08, {"lieu": "à la plage", "emotion": " ", "autre": "x"})
++    assert "- lieu : à la plage" in q and "emotion" not in q and "autre" not in q
+-- 
+2.43.0
+
