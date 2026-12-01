@@ -20,6 +20,8 @@ Il faut API_KEY (et PIXABAY_API_KEY pour les photos) dans le fichier .env.
 import json
 import os
 import shutil
+import ssl
+import certifi
 import subprocess
 import sys
 import urllib.error
@@ -81,7 +83,8 @@ def appeler_ask(souvenir: str) -> dict:
 
 def telecharger(url: str, chemin: Path) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "scent-journey-g24"})
-    with urllib.request.urlopen(req, timeout=DELAI_PHOTO_S) as r:
+    contexte = ssl.create_default_context(cafile=certifi.where())
+    with urllib.request.urlopen(req, timeout=DELAI_PHOTO_S, context=contexte) as r:
         chemin.write_bytes(r.read())
 
 
