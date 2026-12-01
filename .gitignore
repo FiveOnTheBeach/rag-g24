@@ -21,3 +21,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+
+# Vecteurs du catalogue (recalculés au premier appel de /ask)
+cache/catalogue_vecteurs.json

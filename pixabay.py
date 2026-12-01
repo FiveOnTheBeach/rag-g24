@@ -157,6 +157,19 @@ def images_pour_comprehension(comprehension: dict) -> dict | None:
     return resultat
 
 
+def photos_pour_pistes(pistes: list[dict]) -> None:
+    """Ajoute une photo à chaque piste (champ "photo"), à partir de son "mot_image".
+    Même budget de 15 s ; "photo" reste null si rien n'est trouvé."""
+    if not PIXABAY_API_KEY:
+        return
+    a_chercher = [p for p in pistes if p.get("mot_image")]
+    limite = time.time() + BUDGET_TOTAL_S
+    with ThreadPoolExecutor(max_workers=EN_PARALLELE) as pool:
+        futurs = [(p, pool.submit(_une_photo, p["mot_image"], limite)) for p in a_chercher]
+    for p, f in futurs:
+        p["photo"] = f.result()
+
+
 if __name__ == "__main__":
     # Test : python pixabay.py   → simule la compréhension du souvenir de Marrakech
     exemple = {

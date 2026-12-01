@@ -22,6 +22,50 @@ flowchart LR
 ```
 
 
+## Mise à jour du 01/12/2026 : 3 pistes de parfum dans chaque réponse
+
+La réponse de `/ask`, `/ask_photo` et `/ask_audio` contient maintenant `answer.pistes` : 2 à 3 pistes de parfum pour le même souvenir, au format de l'écran « Nos parfumeurs ont imaginé trois pistes » (`web/src/mocks/pistes.ts` dans hackathon-app).
+
+| Ajout | Fichier | Ce que ça fait |
+|---|---|---|
+| **Pistes** | [pistes.py](pistes.py), [api.py](api.py) | Le LLM propose 3 pistes dans le même appel que le reste de l'analyse (pas d'appel en plus). |
+| **Liste fermée d'ingrédients** | [pistes.py](pistes.py) (`preselectionner`) | Les 30 ingrédients du catalogue les plus proches du souvenir (bge-m3), avec au moins 2 par famille présente. Le LLM ne peut choisir que dans cette liste ; tout autre ingrédient est retiré et signalé dans `limites_catalogue`. |
+| **Pourcentages calculés** | [pistes.py](pistes.py) (`composer`) | La composition par familles ne vient pas du LLM : elle est calculée à partir des matières et de leur rôle (dominante 3, secondaire 2, touche 1), arrondie à 5 %, total toujours 100. |
+| **Sources contrôlées** | [pistes.py](pistes.py) (`verifier_pistes`) | Une source citée (S001…, ART0001…) est gardée seulement si elle figure dans les extraits fournis au LLM. |
+| **Articles scientifiques** | [collecte_corpus.py](collecte_corpus.py), [ingest_articles.py](ingest_articles.py) | ~1000 résumés d'articles (OpenAlex, Europe PMC) dans une collection ChromaDB à part. Facultatif : sans elle, l'API fonctionne comme avant. |
+| **Photo par piste** | [pixabay.py](pixabay.py) (`photos_pour_pistes`) | Une photo Pixabay par piste, à partir de son `mot_image`. |
+| **Tests** | [tests/test_pistes.py](tests/test_pistes.py) | 10 tests sans Ollama : total 100, ingrédient inventé retiré, source inventée retirée, une seule dominante, 3 pistes au plus. |
+
+Format d'une piste :
+
+```json
+{
+  "id": "p3f9a1c-A", "lettre": "A",
+  "nom": "Pluie de jade",
+  "citation": "Une ouverture très aérienne, au plus près de l'air juste après l'averse.",
+  "composition": [{"famille": "Green", "pourcentage": 50}, {"famille": "Marine", "pourcentage": 30}, {"famille": "Floral", "pourcentage": 20}],
+  "matieres": ["Anther", "Ultrazur™", "Jasmone Cis"],
+  "detail_matieres": [{"reference": "…", "nom": "Anther", "famille": "Green", "niveau": "tete", "role": "dominante", "raison": "…", "sources": ["S036"], "url_fiche": "…"}],
+  "mot_image": "pluie sur vitre",
+  "photo": {"url_image": "…", "credit": "Photo : … sur Pixabay"}
+}
+```
+
+`niveau` (tête, cœur, fond) est une approximation tirée de `tenacite_sec` (faible = tête, moyenne = cœur, bonne = fond) : le catalogue n'a pas de colonne dédiée. `photo` peut valoir `null`. Les familles peuvent être n'importe laquelle des 13 du catalogue : côté appli, `COULEURS_FAMILLES` n'en couvre que 8.
+
+Mise en route :
+
+```bash
+python collecte_corpus.py --email ton.adresse@gmail.com   # ~1000 articles dans corpus/
+python ingest_articles.py                                  # collection « articles »
+python -m pytest tests/ -q
+```
+
+Le premier appel de `/ask` calcule les vecteurs des 157 ingrédients (quelques secondes, une seule fois, gardés dans `cache/catalogue_vecteurs.json`).
+
+**À mesurer :** la réponse est plus longue (3 pistes en plus), donc l'analyse sera plus lente que les 57,7 s actuelles. Si elle dépasse 120 s, passer `TOP_K_ARTICLES` à 0 ou utiliser ministral-3:3b.
+
+
 ## Mise à jour du 30/11/2026 : mode vocal, illustrations et contrôle de clarté
 
 Ce qui a été ajouté après le rendu du 13/11. Le détail est repris dans les sections 2 à 11.

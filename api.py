@@ -5,6 +5,7 @@ Lancement :
 Swagger : http://localhost:8000/docs
 """
 
+import hashlib
 import secrets
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -22,6 +23,8 @@ from audio_vers_texte import transcrire_audio
 import os
 from pixabay import photo_pour_souvenir, images_pour_comprehension
 from clarte import evaluer_clarte, ajouter_precisions
+from pixabay import photos_pour_pistes
+import pistes as pistes_mod
 
 import csv
 from pathlib import Path
@@ -81,12 +84,13 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
  },
  "limites_catalogue": [],
  "informations_manquantes": [],
- "brief": ""
+ "brief": "",
+ """ + pistes_mod.FORMAT_PISTES + """
 }
 Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
 Dans "comprehension", ne remplis un champ que s'il est dit dans le récit (ou visible dans la description de photo) : sinon laisse "" et ajoute-le à "informations_manquantes". N'invente jamais un lieu, un moment, une météo ou une émotion.
 Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
-Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun."""
+Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun.""" + pistes_mod.CONSIGNES_PISTES
 
 if not config.API_KEY:
     raise RuntimeError(
@@ -151,16 +155,35 @@ class AskResponse(BaseModel):
     images: dict | None = None   # une photo Pixabay par mot de la compréhension
 
 
-def retrieve(question: str, top_k: int) -> list[Source]:
+def retrieve(question: str, top_k: int, vecteur: list[float] | None = None) -> list[Source]:
     collection = rag.get_collection()
     if collection.count() == 0:
         raise HTTPException(503, "La base est vide : lance d'abord `python ingest.py`.")
     result = collection.query(
-        query_embeddings=[rag.embed_query(question)],
+        query_embeddings=[vecteur or rag.embed_query(question)],
         n_results=min(top_k, collection.count()),
     )
     return [
         Source(chapter=meta["chapter"], text=doc, score=round(1 - dist, 4))
+        for doc, meta, dist in zip(result["documents"][0], result["metadatas"][0], result["distances"][0])
+    ]
+
+
+def retrieve_articles(vecteur: list[float], top_k: int = config.TOP_K_ARTICLES) -> list[Source]:
+    """Résumés d'articles scientifiques (collection « articles », voir ingest_articles.py).
+    Facultatif : si la collection n'existe pas encore, on continue sans."""
+    if top_k <= 0:
+        return []
+    try:
+        collection = rag.get_chroma_client().get_collection(config.COLLECTION_ARTICLES)
+    except Exception:
+        return []
+    if collection.count() == 0:
+        return []
+    result = collection.query(query_embeddings=[vecteur], n_results=min(top_k, collection.count()))
+    return [
+        Source(chapter=f"{meta['id']} · {meta['titre'][:90]} ({meta.get('annee', '')})",
+               text=doc[:700], score=round(1 - dist, 4))  # résumé raccourci : le prompt reste court
         for doc, meta, dist in zip(result["documents"][0], result["metadatas"][0], result["distances"][0])
     ]
 
@@ -194,11 +217,19 @@ def ask(req: AskRequest):
                                sources=[], affiner=Affinage(**clarte))
 
     # 2. Analyse complète (RAG + LLM)
-    sources = retrieve(question, req.top_k)
+    vecteur = rag.embed_query(question)
+    sources = retrieve(question, req.top_k, vecteur) + retrieve_articles(vecteur)
     context = "\n\n---\n\n".join(f"[{s.chapter}]\n{s.text}" for s in sources)
+    # Liste fermée d'ingrédients pour les pistes : les plus proches du souvenir
+    autorises = pistes_mod.preselectionner(
+        vecteur, pistes_mod.vecteurs_catalogue(rag.embed_documents, config.EMBED_MODEL),
+        n=config.NB_INGREDIENTS_PISTES)
+    # + les ingrédients que les extraits de la base recommandent explicitement
+    autorises = pistes_mod.ajouter_refs_du_contexte(autorises, context)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\nQuestion : {question}"},
+        {"role": "user", "content": f"Extraits de la base Scent Journey :\n\n{context}\n\n"
+                                    f"{pistes_mod.bloc_ingredients(autorises)}\n\nQuestion : {question}"},
     ]
     try:
         answer = rag.chat(messages)
@@ -210,9 +241,32 @@ def ask(req: AskRequest):
     except json.JSONDecodeError:
         answer = cleaned
     answer = verifier(answer)
+    if isinstance(answer, dict) and not answer.get("pistes"):
+        # Le modèle a oublié les pistes (ça arrive) : on les redemande seules, une fois
+        try:
+            seconde = rag.chat([{"role": "system", "content": pistes_mod.PROMPT_PISTES_SEULES},
+                                messages[1]])
+            answer["pistes"] = json.loads(seconde.strip().strip("`").removeprefix("json").strip()).get("pistes")
+        except Exception as exc:
+            print(f"[pistes] seconde demande impossible : {exc}")
+    if isinstance(answer, dict):
+        # Pistes : ingrédients de la liste fermée, sources présentes dans les extraits,
+        # composition par familles calculée par le code (total 100).
+        answer["pistes"], limites = pistes_mod.verifier_pistes(
+            answer.get("pistes"),
+            autorisees={i["reference"] for i in autorises},
+            sources_valides=pistes_mod.sources_du_contexte(context),
+            prefixe_id="p" + hashlib.md5(question.encode()).hexdigest()[:6],
+        )
+        # Pas d'élément inventé dans les noms et citations des pistes
+        limites += pistes_mod.controler_textes(answer["pistes"], question, answer.get("comprehension"))
+        # Section à part : le reste de la réponse (roue, profil, brief...) ne change pas
+        answer["limites_pistes"] = limites
     comprehension = answer.get("comprehension", {}) if isinstance(answer, dict) else {}
     image = photo_pour_souvenir(comprehension)
     images = images_pour_comprehension(comprehension)
+    if isinstance(answer, dict):
+        photos_pour_pistes(answer["pistes"])
     return AskResponse(question=question, answer=answer, model=config.LLM_MODEL,
                        sources=sources, image=image, images=images)
 
