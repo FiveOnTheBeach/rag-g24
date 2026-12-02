@@ -23,6 +23,7 @@ import csv
 import json
 import math
 import re
+import unicodedata
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -65,6 +66,25 @@ def charger_catalogue(chemin: Path = CHEMIN_CATALOGUE) -> dict[str, dict]:
 
 
 CATALOGUE = charger_catalogue()
+
+
+def _cle_nom(texte) -> str:
+    """« Florhydral™ » -> « florhydral » (minuscules, sans accents ni symboles)."""
+    t = unicodedata.normalize("NFKD", str(texte).lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "", t)
+
+
+REF_PAR_NOM = {_cle_nom(fiche["nom"]): ref for ref, fiche in CATALOGUE.items()}
+
+
+def trouver_reference(valeur) -> str:
+    """Le LLM écrit parfois le NOM (« Florhydral™ ») au lieu du CODE (« 8754243 »).
+    On accepte les deux : renvoie le code si on le retrouve, sinon la valeur telle quelle."""
+    v = str(valeur or "").strip()
+    if v in CATALOGUE:
+        return v
+    return REF_PAR_NOM.get(_cle_nom(v), v)
 
 
 def texte_ingredient(ing: dict) -> str:
@@ -151,6 +171,7 @@ La clé "pistes" est OBLIGATOIRE : 3 pistes de parfum différentes pour le même
 Règles des pistes :
 - Chaque piste explore une direction différente du souvenir (ex. l'air et la pluie, puis les fleurs, puis le bois) : les 3 matières "dominante" doivent être 3 ingrédients DIFFÉRENTS, de 3 familles différentes.
 - 3 à 5 matières par piste, exactement 1 "dominante". Les références viennent UNIQUEMENT de la liste « Ingrédients autorisés ».
+- "reference" = le CODE à 7 chiffres écrit après « réf. » (ex. "8754243"), jamais le nom de l'ingrédient.
 - "nom" : 2 à 4 mots, poétique (ex. « Pluie de jade »). "citation" : une phrase de 20 mots au plus qui dit ce que la piste met en avant.
 - Le "nom" et la "citation" ne parlent QUE de ce que dit le souvenir et des odeurs des matières choisies. Aucun lieu, paysage, saison, météo, plante ou objet absent du souvenir (pas de « mer » si le souvenir ne parle pas de mer).
 - "mot_image" : 1 à 3 mots pour illustrer la piste (ex. « pluie sur vitre »).
@@ -226,7 +247,7 @@ def verifier_pistes(pistes_llm, autorisees: set[str], sources_valides: set[str],
         for m in brute.get("matieres") or []:
             if not isinstance(m, dict):
                 continue
-            ref = str(m.get("reference", "")).strip()
+            ref = trouver_reference(m.get("reference"))
             if ref not in CATALOGUE:
                 limites.append(f"{nom} : référence {ref or '?'} absente du catalogue, retirée")
                 continue

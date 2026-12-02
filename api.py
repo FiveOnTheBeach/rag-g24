@@ -22,7 +22,7 @@ from photo_vers_texte import analyser_photo, construire_question
 from audio_vers_texte import transcrire_audio
 import os
 from pixabay import photo_pour_souvenir, images_pour_comprehension
-from clarte import evaluer_clarte, ajouter_precisions
+from clarte import evaluer_clarte, ajouter_precisions, mots_presents_dans_recit, QUESTIONS
 from pixabay import photos_pour_pistes
 import pistes as pistes_mod
 
@@ -39,8 +39,9 @@ FAMILLES = {"Floral", "Fruity", "Citrus", "Herbal - Agrestic", "Woody", "Green",
             "Spicy", "Musky", "Leather - Moss", "Gourmand", "Aldehydic", "Marine"}
 
 
-def verifier(answer):
-    """Retire les ingrédients absents du catalogue et les familles inventées."""
+def verifier(answer, question: str = ""):
+    """Retire les ingrédients absents du catalogue, les familles inventées
+    et les éléments du souvenir que le client n'a jamais cités."""
     if not isinstance(answer, dict):
         return answer
     profil = answer.get("profil") or {}
@@ -48,8 +49,9 @@ def verifier(answer):
     for niveau in ("tete", "coeur", "fond"):
         gardes = []
         for ing in profil.get(niveau) or []:
-            ref = str(ing.get("reference", "")).strip()
+            ref = pistes_mod.trouver_reference(ing.get("reference") or ing.get("ingredient"))
             if ref in CATALOGUE:
+                ing["reference"] = ref
                 ing["ingredient"] = CATALOGUE[ref]  # on remet le nom officiel
                 gardes.append(ing)
             else:
@@ -68,6 +70,13 @@ def verifier(answer):
             comp[cle] = " ".join(comp[cle].split("(")[0].split()[:4])
     if isinstance(comp.get("elements"), list):
         comp["elements"] = [" ".join(str(e).split("(")[0].split()[:4]) for e in comp["elements"][:5]]
+        if question:
+            # Un élément doit venir du récit du client, pas des extraits de la base
+            gardes = [e for e in comp["elements"] if mots_presents_dans_recit(e, question)]
+            for e in comp["elements"]:
+                if e not in gardes:
+                    limites.append(f"élément « {e} » retiré : absent du récit du client")
+            comp["elements"] = gardes
     return answer
 
 SYSTEM_PROMPT = """Tu es le moteur d'analyse de Givaudan Scent Journey. Tu ne dialogues jamais avec l'utilisateur et tu ne poses aucune question.
@@ -90,7 +99,7 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
 Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
 Dans "comprehension", ne remplis un champ que s'il est dit dans le récit (ou visible dans la description de photo) : sinon laisse "" et ajoute-le à "informations_manquantes". N'invente jamais un lieu, un moment, une météo ou une émotion.
 Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
-Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun.""" + pistes_mod.CONSIGNES_PISTES
+Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun, UNIQUEMENT des choses écrites dans le récit (jamais tirées des extraits de la base).""" + pistes_mod.CONSIGNES_PISTES
 
 if not config.API_KEY:
     raise RuntimeError(
@@ -240,7 +249,7 @@ def ask(req: AskRequest):
         answer = json.loads(cleaned)
     except json.JSONDecodeError:
         answer = cleaned
-    answer = verifier(answer)
+    answer = verifier(answer, question)
     if isinstance(answer, dict) and not answer.get("pistes"):
         # Le modèle a oublié les pistes (ça arrive) : on les redemande seules, une fois
         try:
@@ -262,13 +271,28 @@ def ask(req: AskRequest):
         limites += pistes_mod.controler_textes(answer["pistes"], question, answer.get("comprehension"))
         # Section à part : le reste de la réponse (roue, profil, brief...) ne change pas
         answer["limites_pistes"] = limites
+        # Profil vide (le LLM y a mis des ingrédients hors catalogue) : on le reconstruit
+        # à partir des matières des pistes validées
+        profil = answer.get("profil") or {}
+        if answer["pistes"] and not any(profil.get(n) for n in ("tete", "coeur", "fond")):
+            answer["profil"] = pistes_mod.profil_depuis_pistes(answer["pistes"])
     comprehension = answer.get("comprehension", {}) if isinstance(answer, dict) else {}
     image = photo_pour_souvenir(comprehension)
     images = images_pour_comprehension(comprehension)
     if isinstance(answer, dict):
         photos_pour_pistes(answer["pistes"])
-    return AskResponse(question=question, answer=answer, model=config.LLM_MODEL,
-                       sources=sources, image=image, images=images)
+    # Récit compris mais pas assez de pistes valides : on propose d'affiner
+    # (une seule fois : si le client a déjà répondu aux questions, on n'insiste pas)
+    statut, affiner = "ok", None
+    if isinstance(answer, dict) and len(answer["pistes"]) < pistes_mod.NB_PISTES_MIN and not req.precisions:
+        statut = "a_affiner"
+        affiner = Affinage(
+            message="Nous avons bien compris votre souvenir, mais pas assez d'odeurs précises pour "
+                    "vous proposer des pistes. Décrivez ce que vous sentiez.",
+            elements_detectes={}, elements_manquants=["sensation"],
+            questions=[QuestionAffinage(element="sensation", **QUESTIONS["sensation"])])
+    return AskResponse(statut=statut, question=question, answer=answer, affiner=affiner,
+                       model=config.LLM_MODEL, sources=sources, image=image, images=images)
 
 @app.post("/ask_photo", dependencies=[Depends(verifier_cle)])
 async def ask_photo(photo: UploadFile = File(...), recit: str = Form(""), forcer: bool = Form(False)):

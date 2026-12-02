@@ -188,3 +188,21 @@ def test_pas_de_faux_positifs():
         assert pistes.concepts_inventes(texte, SOUVENIR + " feuilles terre") == [], texte
     assert pistes.concepts_inventes("Des plantes méditerranéennes", "") == ["mediterranee"]
     assert pistes.concepts_inventes("Une brise légère", SOUVENIR) == ["vent"]
+
+
+def test_reference_ecrite_avec_le_nom():
+    # Bug vu le 02/12 : le LLM écrit « Florhydral™ » au lieu de « 8754243 »
+    assert pistes.trouver_reference("Florhydral™") == "8754243"
+    assert pistes.trouver_reference("lime oxide") == "7852493"
+    assert pistes.trouver_reference("8754243") == "8754243"
+    assert pistes.trouver_reference("fleur d'oranger") == "fleur d'oranger"
+
+
+def test_pistes_avec_noms_au_lieu_des_codes():
+    brutes = [{"nom": "Azahar doré", "matieres": [
+        {"reference": "Florhydral™", "role": "dominante"},
+        {"reference": "Lime Oxide", "role": "secondaire"},
+        {"reference": "Undecavertol", "role": "touche"}]}]
+    autorisees = {"8754243", "7852493", "9449903"}
+    p, lim = pistes.verifier_pistes(brutes, autorisees, set())
+    assert len(p) == 1 and len(p[0]["detail_matieres"]) == 3

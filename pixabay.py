@@ -128,6 +128,14 @@ def _une_photo(mot: str, limite: float) -> dict | None:
     return None
 
 
+EMOTION_VISUELLE = {
+    "sécurité": "maison chaleureuse", "réconfort": "plaid tasse chaude", "calme": "lac paisible",
+    "nostalgie": "photo ancienne", "joie": "enfants qui rient", "tristesse": "pluie sur vitre",
+    "sérénité": "lac paisible", "liberté": "champ ouvert", "amour": "mains enlacées",
+    "peur": "forêt sombre", "excitation": "feu d'artifice", "apaisement": "lac paisible",
+}
+
+
 def images_pour_comprehension(comprehension: dict) -> dict | None:
     """Une photo par mot de la compréhension (lieu, moment, météo, émotion, chaque élément).
 
@@ -147,9 +155,15 @@ def images_pour_comprehension(comprehension: dict) -> dict | None:
               if isinstance(comprehension.get(c), str) and comprehension[c].strip()}
     elements = [str(e).strip() for e in comprehension.get("elements") or [] if str(e).strip()]
 
+    # Une émotion est abstraite : « sécurité » renvoyait un électricien.
+    # On cherche une scène qui l'évoque (le mot affiché ne change pas).
+    requetes = dict(champs)
+    if "emotion" in requetes:
+        requetes["emotion"] = EMOTION_VISUELLE.get(requetes["emotion"].lower(), requetes["emotion"])
+
     limite = time.time() + BUDGET_TOTAL_S
     with ThreadPoolExecutor(max_workers=EN_PARALLELE) as pool:
-        futurs_champs = {c: pool.submit(_une_photo, mot, limite) for c, mot in champs.items()}
+        futurs_champs = {c: pool.submit(_une_photo, mot, limite) for c, mot in requetes.items()}
         futurs_elements = [(mot, pool.submit(_une_photo, mot, limite)) for mot in elements]
 
     resultat = {c: {"mot": champs[c], "image": f.result()} for c, f in futurs_champs.items()}
