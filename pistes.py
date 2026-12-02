@@ -517,3 +517,52 @@ def controler_signature(answer: dict, souvenir: str, pistes: list[dict]) -> list
                            f"{', '.join(inventes)} absent du souvenir et des matières")
             sig[champ] = remplacement
     return limites
+
+
+# --- Allégations interdites et raisons non sourcées -------------------------
+CONCEPTS["chlore"] = ["chlore", "chlor*", "piscine", "chlorine", "pool"]
+
+ALLEGATIONS = [
+    "allergen*", "hypoallergen*", "peau sensible", "peaux sensibles", "irritant*",
+    "soign*", "guer*", "therap*", "medic*", "anxi*", "prouv*", "valide*",
+    "scientifiquement", "cliniquement", "prix", "tarif*",
+]
+
+# Moments et saisons : une raison peut les évoquer (« douceur du matin ») sans source
+MOMENTS = {"matin", "nuit", "ete", "hiver", "automne", "printemps"}
+
+
+def _a_allegation(texte: str) -> bool:
+    t = _norm(texte)
+    return any(_contient(t, v) for v in ALLEGATIONS)
+
+
+def retirer_allegations(texte: str) -> tuple[str, list[str]]:
+    """Retire les phrases qui promettent un effet santé, une absence d'allergène ou un prix."""
+    phrases = [p for p in re.split(r"(?<=[.!?])\s+", str(texte or "")) if p.strip()]
+    gardees = [p for p in phrases if not _a_allegation(p)]
+    retirees = [p for p in phrases if _a_allegation(p)]
+    return " ".join(gardees).strip(), retirees
+
+
+def controler_affirmations(answer: dict, contexte: str) -> list[str]:
+    """Brief, signature et raisons : pas d'allégation santé / allergène / prix,
+    et une raison ne parle que de ce que disent les extraits ou la fiche catalogue."""
+    limites = []
+    answer["brief"], retirees = retirer_allegations(answer.get("brief", ""))
+    limites += [f"brief : « {p} » retiré (allégation non vérifiable)" for p in retirees]
+    sig = answer.get("signature")
+    if isinstance(sig, dict):
+        sig["description"], retirees = retirer_allegations(sig.get("description", ""))
+        limites += [f"signature : « {p} » retiré (allégation non vérifiable)" for p in retirees]
+    for p in answer.get("pistes") or []:
+        for m in p["detail_matieres"]:
+            fiche = CATALOGUE[m["reference"]]
+            reference = f"{contexte} {fiche['nom']} {fiche['famille']} {fiche['notes']} {fiche['description']}"
+            inventes = [c for c in concepts_inventes(m["raison"], reference) if c not in MOMENTS]
+            if inventes or _a_allegation(m["raison"]):
+                limites.append(f"{p['nom']} · {m['nom']} : raison « {m['raison']} » remplacée "
+                               f"({', '.join(inventes) or 'allégation'} absent des sources)")
+                m["raison"] = f"Note {FAMILLE_FR.get(fiche['famille'], fiche['famille'])} : {fiche['notes']}."
+                m["sources"] = []
+    return limites

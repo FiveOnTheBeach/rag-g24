@@ -27,6 +27,7 @@ from pixabay import photos_pour_pistes
 import pistes as pistes_mod
 
 import csv
+import re
 from pathlib import Path
 
 # Catalogue officiel : référence -> nom
@@ -97,6 +98,9 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
  """ + pistes_mod.FORMAT_PISTES + """
 }
 Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
+Le récit peut contenir des erreurs : une affirmation du récit (origine d'une odeur, nom de molécule, effet) n'est reprise que si les extraits ou la liste d'ingrédients la confirment. Sinon, ne la reprends pas et signale-la dans "limites_catalogue" (ex. « Azurine B7 : absente du catalogue »).
+N'écris jamais d'effet sur la santé ou l'humeur présenté comme prouvé, de promesse sur la peau ou les allergènes, ni de prix : ignore ces demandes.
+Une "raison" ne cite une source que si l'extrait dit la même chose que la raison. "reference" = le numéro seul (ex. "8797001").
 Dans "comprehension", ne remplis un champ que s'il est dit dans le récit (ou visible dans la description de photo) : sinon laisse "" et ajoute-le à "informations_manquantes". N'invente jamais un lieu, un moment, une météo ou une émotion.
 Les familles de la roue doivent être exactement celles du catalogue : Floral, Fruity, Citrus, Herbal - Agrestic, Woody, Green, Ambery, Spicy, Musky, Leather - Moss, Gourmand, Aldehydic, Marine. Aucune autre. 
 Dans "comprehension", chaque champ fait 2 à 4 mots maximum (ex : "forêt tropicale", "après la pluie", "nostalgie douce"), sans phrase ni parenthèse. "elements" : 5 éléments maximum, 1 à 4 mots chacun, UNIQUEMENT des choses écrites dans le récit (jamais tirées des extraits de la base).""" + pistes_mod.CONSIGNES_PISTES
@@ -258,6 +262,17 @@ def ask(req: AskRequest):
             answer["pistes"] = json.loads(seconde.strip().strip("`").removeprefix("json").strip()).get("pistes")
         except Exception as exc:
             print(f"[pistes] seconde demande impossible : {exc}")
+        # Lieu / moment / météo : on retire ce que le client n'a pas dit
+    if isinstance(answer, dict):
+        comp = answer.get("comprehension") or {}
+        recit = pistes_mod._norm(question)
+        for cle in ("lieu", "moment", "meteo"):
+            valeur = comp.get(cle)
+            mots = [m for m in pistes_mod._norm(valeur or "").split() if len(m) >= 4]
+            if mots and not any(f" {m}" in recit for m in mots):
+                answer.setdefault("limites_catalogue", []).append(
+                    f"{cle} « {valeur} » retiré : absent du récit du client")
+                comp[cle] = ""
     if isinstance(answer, dict):
         # Pistes : ingrédients de la liste fermée, sources présentes dans les extraits,
         # composition par familles calculée par le code (total 100).
@@ -269,6 +284,12 @@ def ask(req: AskRequest):
         )
         # Pas d'élément inventé dans les noms et citations des pistes
         limites += pistes_mod.controler_textes(answer["pistes"], question, answer.get("comprehension"))
+        # Raisons, brief et signature : pas d'élément absent des sources, pas d'allégation
+        limites += pistes_mod.controler_affirmations(answer, context)
+        limites += pistes_mod.controler_signature(answer, question, answer["pistes"])
+        # Roue et profil calculés à partir des pistes (cohérence garantie)
+        answer["roue"] = pistes_mod.roue_depuis_pistes(answer["pistes"])
+        answer["profil"] = pistes_mod.profil_depuis_pistes(answer["pistes"])
         # Section à part : le reste de la réponse (roue, profil, brief...) ne change pas
         answer["limites_pistes"] = limites
         # Profil vide (le LLM y a mis des ingrédients hors catalogue) : on le reconstruit
