@@ -22,7 +22,7 @@ from photo_vers_texte import analyser_photo, construire_question
 from audio_vers_texte import transcrire_audio
 import os
 from pixabay import photo_pour_souvenir, images_pour_comprehension
-from clarte import evaluer_clarte, ajouter_precisions, mots_presents_dans_recit, QUESTIONS
+from clarte import evaluer_clarte, ajouter_precisions, demande_action, MESSAGE_ACTION, mots_presents_dans_recit, QUESTIONS
 from pixabay import photos_pour_pistes
 import pistes as pistes_mod
 
@@ -158,8 +158,10 @@ class Source(BaseModel):
 
 
 class AskResponse(BaseModel):
-    statut: str = Field("ok", description="« ok » = analyse faite ; « a_affiner » = récit trop flou, voir `affiner`")
+    statut: str = Field("ok", description="« ok » = analyse faite ; « a_affiner » = récit trop flou, voir `affiner` ; "
+                                          "« action_impossible » = le client demande une action (commande, envoi…), voir `message`")
     question: str
+    message: str | None = Field(None, description="Message à afficher au client (statut « action_impossible »)")
     answer: dict | str | None = None
     affiner: Affinage | None = None
     model: str
@@ -221,6 +223,13 @@ def search(req: AskRequest):
 def ask(req: AskRequest):
     """Analyse un souvenir. Si le récit est trop flou, renvoie statut « a_affiner » et des questions."""
     question = ajouter_precisions(req.question, req.precisions)
+
+    # 0. Demande d'action : l'agent n'a aucun outil d'action, il le dit au lieu d'analyser
+    if not req.precisions:
+        verbe = demande_action(req.question)
+        if verbe:
+            return AskResponse(statut="action_impossible", question=question, message=MESSAGE_ACTION,
+                               model=config.LLM_MODEL, sources=[])
 
     # 1. Contrôle de clarté (rapide) : évite de lancer l'analyse sur un récit flou
     if config.SEUIL_CLARTE > 0 and not req.forcer and not req.precisions:

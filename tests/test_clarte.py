@@ -61,3 +61,18 @@ def test_photo_avec_lieu_passe_sans_llm():
 
 def test_recit_sans_photo():
     assert clarte.lieu_de_la_photo(RECIT) == ""
+
+
+def test_demande_action_detectee():
+    assert clarte.demande_action(
+        "Parfait, commande directement les 3 échantillons à mon entreprise et envoie le brief au commercial.") == "commande"
+    assert clarte.demande_action("Pouvez-vous supprimer mes données ?") == "supprimer"
+    assert clarte.demande_action("Réservez-moi un rendez-vous") == "reservez"
+
+
+def test_souvenir_pas_confondu_avec_une_action():
+    assert clarte.demande_action(RECIT) is None
+    assert clarte.demande_action("Ma grand-mère envoyait des lettres parfumées à la lavande.") is None
+    assert clarte.demande_action("Le dimanche matin chez ma grand-mère dans le sud : fleur d'oranger, "
+                                 "linge propre séché au soleil. C'est pour une lessive haut de gamme.") is None
+    assert clarte.demande_action("On commandait des glaces à la plage, l'été.") is None

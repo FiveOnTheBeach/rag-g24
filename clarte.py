@@ -184,6 +184,29 @@ def evaluer_clarte(recit: str, seuil: int = config.SEUIL_CLARTE) -> dict:
     return interpreter(reponse, recit, seuil)
 
 
+# ---------------------------------------------------------------------------
+# Demandes d'action : l'agent n'a AUCUN outil d'action (commande, envoi, suppression…)
+# ---------------------------------------------------------------------------
+# Formes à l'impératif ou à l'infinitif (« commande », « envoyez », « peux-tu commander »).
+# Les temps du passé d'un souvenir (« ma grand-mère envoyait », « on commandait ») ne sont pas visés.
+_VERBES_ACTION = re.compile(
+    r"\b(commande|commandez|commander|envoie|envoyez|envoyer|achete|achetez|acheter|"
+    r"reserve|reservez|reserver|supprime|supprimez|supprimer|efface|effacez|effacer|"
+    r"transmets|transmettez|transmettre|expedie|expediez|expedier|paie|payez|payer)\b")
+
+MESSAGE_ACTION = (
+    "Je ne peux pas passer de commande ni envoyer de message : je propose uniquement des pistes "
+    "de parfum, je n'exécute aucune action. Pour commander, sélectionnez vos échantillons dans "
+    "l'interface et validez-les : votre demande sera ensuite transmise à un commercial Givaudan."
+)
+
+
+def demande_action(recit: str) -> str | None:
+    """Renvoie le verbe d'action trouvé (ex. « commande »), ou None si c'est un souvenir."""
+    m = _VERBES_ACTION.search(_normaliser(recit))
+    return m.group(1) if m else None
+
+
 def ajouter_precisions(recit: str, precisions: dict[str, str] | None) -> str:
     """Ajoute au récit les réponses du client aux questions d'affinage."""
     lignes = [f"- {e} : {str(v).strip()}" for e, v in (precisions or {}).items()
