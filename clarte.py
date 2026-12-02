@@ -10,8 +10,15 @@ Solution : on vérifie d'abord que le récit contient assez d'informations sur
     - moment     : quand (saison, heure, fête, période de vie, événement…)
     - emotion    : ce qui était ressenti (joie, tristesse, calme, nostalgie…)
 
-Si moins de SEUIL_CLARTE éléments sont trouvés, l'API ne lance pas l'analyse :
-elle renvoie « affiner votre pensée » + une question par élément manquant.
+Règle de décision :
+    - si le LIEU est trouvé → c'est suffisant, on lance l'analyse ;
+    - sinon il faut au moins SEUIL_CLARTE éléments sur 4 (2 par défaut).
+Sinon l'API ne lance pas l'analyse : elle renvoie « affiner votre pensée »
++ une question par élément manquant.
+
+Photo : la description de la photo contient toujours un lieu (« lieu forêt tropicale »).
+On le lit directement dans le texte, sans demander au LLM → une photo passe toujours
+dès que l'IA de vision a reconnu un lieu.
 
 Anti-hallucination du contrôle lui-même : le LLM doit recopier les mots EXACTS
 du récit qui prouvent chaque élément. Si ces mots ne sont pas dans le récit,
@@ -117,7 +124,8 @@ def interpreter(reponse_llm: dict, recit: str, seuil: int = config.SEUIL_CLARTE)
         else:
             manquants.append(element)
 
-    suffisant = len(detectes) >= seuil
+    # Le lieu suffit à lui seul ; sinon il faut au moins `seuil` éléments sur 4
+    suffisant = "lieu" in detectes or len(detectes) >= seuil
     return {
         "suffisant": suffisant,
         "score": f"{len(detectes)}/{len(ELEMENTS)}",
@@ -128,6 +136,24 @@ def interpreter(reponse_llm: dict, recit: str, seuil: int = config.SEUIL_CLARTE)
     }
 
 
+VALEURS_VIDES = {"", "inconnu", "inconnue", "none", "null", "n a", "aucun", "non visible"}
+
+
+def lieu_de_la_photo(recit: str) -> str:
+    """Lit le lieu dans la description de photo (« Ce que montre la photo : lieu X, culture Y, »).
+
+    Renvoie "" si pas de photo ou si l'IA de vision n'a pas reconnu de lieu.
+    Le pays / la culture visible sert de lieu de secours.
+    """
+    m = re.search(r"Ce que montre la photo\s*:\s*lieu (.*?), culture (.*?), moment", recit, re.S)
+    if not m:
+        return ""
+    for valeur in (m.group(1), m.group(2)):
+        if _normaliser(valeur) not in VALEURS_VIDES:
+            return valeur.strip()
+    return ""
+
+
 def evaluer_clarte(recit: str, seuil: int = config.SEUIL_CLARTE) -> dict:
     """Appelle le LLM pour repérer les 4 éléments, puis décide.
 
@@ -136,6 +162,12 @@ def evaluer_clarte(recit: str, seuil: int = config.SEUIL_CLARTE) -> dict:
     """
     if len(_normaliser(recit).split()) < 2:  # récit vide ou d'un seul mot
         return interpreter({}, recit, seuil)
+
+    # Photo avec un lieu reconnu → suffisant, pas besoin d'appeler le LLM
+    lieu_photo = lieu_de_la_photo(recit)
+    if lieu_photo:
+        return interpreter({"lieu": {"present": True, "mots_du_recit": lieu_photo}}, recit, seuil)
+
     import rag  # import ici : les tests de interpreter() tournent sans Ollama ni ChromaDB
 
     messages = [
