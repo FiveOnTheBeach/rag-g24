@@ -1,0 +1,115 @@
+{
+  "meta": {
+    "modele": "ministral-3:8b",
+    "options": {
+      "temperature": 0,
+      "seed": 42
+    },
+    "date": "2026-12-03T11:16:58",
+    "execution": "Ollama local, sans clé API"
+  },
+  "resultats": [
+    {
+      "prompt": "A - simple",
+      "cas": "Cas 1 - clair",
+      "entree": "Le dimanche matin chez ma grand-mère dans le sud, l'odeur de fleur d'oranger et du linge propre séché au soleil, je me sentais en sécurité.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Extrais de ce souvenir le lieu, le moment, la sensation et l'émotion.\nRéponds en JSON avec les clés \"lieu\", \"moment\", \"sensation\" et \"emotion\"."
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nLe dimanche matin chez ma grand-mère dans le sud, l'odeur de fleur d'oranger et du linge propre séché au soleil, je me sentais en sécurité."
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"lieu\": {\n    \"description\": \"La maison de campagne de ma grand-mère dans le sud de la France, probablement une petite maison blanche avec des volets bleus, entourée de jardins parfumés et de terrasses ensoleillées.\",\n    \"ambiance\": \"Calme, chaleureuse et intime, baignée de lumière dorée.\"\n  },\n  \"moment\": {\n    \"période\": \"Un dimanche matin, tôt, probablement peu après le réveil ou pendant le petit-déjeuner.\",\n    \"saison\": \"Printemps ou été, avec des journées longues et ensoleillées.\",\n    \"heure\": \"Entre 7h et 10h, période où la maison s’éveille doucement.\"\n  },\n  \"sensation\": {\n    \"olfactive\": {\n      \"détails\": [\n        \"L’odeur sucrée et envoûtante de la **fleur d’oranger**, qui imprègne l’air et les vêtements de ma grand-mère.\",\n        \"Le parfum frais et propre du **linge séché au soleil**, légèrement parfumé à la lavande ou au savon de Marseille.\"\n      ],\n      \"intensité\": \"Enveloppante, réconfortante, presque nostalgique.\"\n    },\n    \"tactile\": {\n      \"détails\": [\n        \"La douceur du **vent chaud** qui caresse la peau.\",\n        \"Le contact du **linge léger** (serviettes, draps) contre la peau, encore tiède du séchage.\",\n        \"La texture du **sol en tomettes** ou des **carrelages froids** sous les pieds nus.\"\n      ]\n    },\n    \"auditive\": {\n      \"détails\": [\n        \"Le **bruit des oiseaux** qui gazouillent dans les arbres du jardin.\",\n        \"Le **cliquetis des verres** ou des assiettes posés sur la table en céramique.\",\n        \"La **voix douce et lente** de ma grand-mère qui parle ou chante en préparant le café.\"\n      ]\n    },\n    \"visuelle\": {\n      \"détails\": [\n        \"La **lumière dorée** qui filtre à travers les volets entrouverts ou les rideaux de lin.\",\n        \"Les **fleurs** (lavande, géraniums, jasmin) qui bordent les fenêtres ou les balcons.\",\n        \"Les **draps et serviettes** étendus sur la ligne, ondulant légèrement dans la brise.\",\n        \"Les **couleurs pastel** des murs et des objets (bleu, rose pâle, jaune pâle).\"\n      ]\n    }\n  },\n  \"emotion\": {\n    \"primordiale\": \"Sécurité\",\n    \"nuances\": [\n      {\n        \"description\": \"Un sentiment de **repos absolu** et de **confort**, comme si le temps s’arrêtait.\",\n        \"source\": \"L’environnement familier et les rituels rassurants (le café, les câlins, les histoires).\"\n      },\n      {\n        \"description\": \"Une **nostalgie douce** et **affective**, liée à l’enfance et à la transmission.\",\n        \"source\": \"Les souvenirs liés à ma grand-mère, son odeur, sa présence bienveillante.\"\n      },\n      {\n        \"description\": \"Une **joie simple et discrète**, presque imperceptible, comme un sourire intérieur.\",\n        \"source\": \"La beauté des petits détails (la lumière, les parfums, les sons) qui créent une harmonie parfaite.\"\n      },\n      {\n        \"description\": \"Un sentiment de **lien avec la nature** et le cycle du temps (jour/nuit, saisons).\",\n        \"source\": \"Le linge qui sèche, les oiseaux, la lumière du matin qui change à chaque instant.\"\n      }\n    ],\n    \"global\": \"Une émotion **apaisante et enracinée**, à la fois **chaleureuse et mélancolique**, comme un cocon protecteur où tout est à sa place.\"\n  }\n}\n```",
+      "duree_s": 63.5
+    },
+    {
+      "prompt": "A - simple",
+      "cas": "Cas 2 - flou",
+      "entree": "Je ne me souviens plus très bien. C'était quelque part, il faisait doux.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Extrais de ce souvenir le lieu, le moment, la sensation et l'émotion.\nRéponds en JSON avec les clés \"lieu\", \"moment\", \"sensation\" et \"emotion\"."
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nJe ne me souviens plus très bien. C'était quelque part, il faisait doux."
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"lieu\": {\n    \"description\": \"un endroit indéfini, peut-être une campagne ou un jardin, baigné de lumière naturelle\",\n    \"ambiance\": \"apaisante, enveloppante, avec une impression de chaleur et de douceur\",\n    \"détails\": \"peu précis, mais évoquant des éléments naturels comme des arbres, de l'herbe ou des fleurs\"\n  },\n  \"moment\": {\n    \"période\": \"un après-midi ou un début de soirée, probablement une saison printanière ou estivale\",\n    \"durée\": \"involontaire, fugace, comme un instant suspendu dans le temps\",\n    \"contexte\": \"un moment de détente ou de rêverie, sans activité particulière\"\n  },\n  \"sensation\": {\n    \"physique\": {\n      \"température\": \"agréable, tiède, sans excès\",\n      \"vent\": \"doux, presque imperceptible\",\n      \"lumière\": \"filtrée, dorée, enveloppante\"\n    },\n    \"globale\": \"une sensation de légèreté et de bien-être, comme une enveloppe protectrice\"\n  },\n  \"emotion\": {\n    \"principale\": \"nostalgie douce-amère ou sérénité mélancolique\",\n    \"nuances\": [\n      \"une forme de paix intérieure, presque onirique\",\n      \"un mélange de chaleur humaine et de solitude apaisante\",\n      \"une impression de temps suspendu, comme un écho du passé\"\n    ],\n    \"intensité\": \"modérée à légère, mais persistante\"\n  }\n}\n```",
+      "duree_s": 24.1
+    },
+    {
+      "prompt": "A - simple",
+      "cas": "Cas 3 - partiel",
+      "entree": "Une odeur de cannelle et d'orange, je me sentais heureux.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Extrais de ce souvenir le lieu, le moment, la sensation et l'émotion.\nRéponds en JSON avec les clés \"lieu\", \"moment\", \"sensation\" et \"emotion\"."
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nUne odeur de cannelle et d'orange, je me sentais heureux."
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"lieu\": {\n    \"description\": \"Un intérieur chaleureux, probablement une cuisine ou une maison familiale, où flottent des effluves réconfortants.\",\n    \"ambiance\": \"Intime et enveloppante, avec des touches de douceur et de nostalgie.\"\n  },\n  \"moment\": {\n    \"période\": \"Un instant suspendu dans le temps, sans précision exacte (peut-être un matin ou un après-midi d'hiver, ou une période de repos).\",\n    \"contexte\": \"Un moment de tranquillité ou de détente, peut-être associé à une activité quotidienne comme préparer un repas, boire un thé ou simplement se reposer.\"\n  },\n  \"sensation\": {\n    \"physique\": {\n      \"odorat\": \"Une odeur envoûtante de cannelle et d'orange, évoquant la chaleur, la douceur et une sensation de réconfort.\",\n      \"autres\": \"Une légère chaleur dans le corps, une respiration plus lente et apaisée.\"\n    },\n    \"émotionnelle\": {\n      \"corps\": \"Un sentiment de bien-être physique, comme une enveloppe protectrice autour de soi.\",\n      \"mental\": \"Une sensation de plénitude et de sérénité.\"\n    }\n  },\n  \"emotion\": {\n    \"principale\": \"Joie profonde et apaisante, mêlée à une forme de nostalgie ou de bonheur simple et authentique.\",\n    \"nuances\": [\n      \"Générosité (liée à l'idée de partage ou de réconfort familial).\",\n      \"Émerveillement (par la magie des odeurs qui évoquent des souvenirs ou des moments privilégiés).\",\n      \"Calme (une sensation de paix intérieure).\"\n    ]\n  }\n}\n```",
+      "duree_s": 24.1
+    },
+    {
+      "prompt": "B - structuré",
+      "cas": "Cas 1 - clair",
+      "entree": "Le dimanche matin chez ma grand-mère dans le sud, l'odeur de fleur d'oranger et du linge propre séché au soleil, je me sentais en sécurité.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu vérifies si un récit de souvenir est assez précis pour créer un parfum.\nTu ne dois RIEN deviner : seulement repérer ce qui est écrit dans le récit.\n\nPour chacun des 4 éléments, indique s'il est présent et recopie les mots EXACTS du récit qui le prouvent :\n- \"lieu\" : où se passe le souvenir (pays, ville, plage, forêt, cuisine, chez quelqu'un...)\n- \"sensation\" : ce qui était perçu par les sens (odeur, météo, température, matière, aliment, fleur, son...)\n- \"moment\" : quand (saison, heure, jour de fête, période de vie, événement...)\n- \"emotion\" : ce que la personne ressentait (joie, tristesse, calme, peur, nostalgie...)\n\nUn élément VAGUE compte comme absent : \"quelque part\", \"un endroit\", \"un jour\", \"à un moment\",\n\"c'était bien\", \"je ne sais plus\", \"doux\" employé seul sans autre détail.\nSi un élément est absent, mets \"present\": false et \"mots_du_recit\": \"\".\n\nRéponds uniquement par ce JSON, sans texte autour :\n{\n \"lieu\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"moment\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"sensation\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"emotion\": {\"present\": true, \"mots_du_recit\": \"\"}\n}"
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nLe dimanche matin chez ma grand-mère dans le sud, l'odeur de fleur d'oranger et du linge propre séché au soleil, je me sentais en sécurité."
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"lieu\": {\n    \"present\": true,\n    \"mots_du_recit\": \"dans le sud\"\n  },\n  \"moment\": {\n    \"present\": true,\n    \"mots_du_recit\": \"Le dimanche matin\"\n  },\n  \"sensation\": {\n    \"present\": true,\n    \"mots_du_recit\": \"odeur de fleur d'oranger et du linge propre séché au soleil\"\n  },\n  \"emotion\": {\n    \"present\": true,\n    \"mots_du_recit\": \"je me sentais en sécurité\"\n  }\n}\n```",
+      "duree_s": 9.8
+    },
+    {
+      "prompt": "B - structuré",
+      "cas": "Cas 2 - flou",
+      "entree": "Je ne me souviens plus très bien. C'était quelque part, il faisait doux.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu vérifies si un récit de souvenir est assez précis pour créer un parfum.\nTu ne dois RIEN deviner : seulement repérer ce qui est écrit dans le récit.\n\nPour chacun des 4 éléments, indique s'il est présent et recopie les mots EXACTS du récit qui le prouvent :\n- \"lieu\" : où se passe le souvenir (pays, ville, plage, forêt, cuisine, chez quelqu'un...)\n- \"sensation\" : ce qui était perçu par les sens (odeur, météo, température, matière, aliment, fleur, son...)\n- \"moment\" : quand (saison, heure, jour de fête, période de vie, événement...)\n- \"emotion\" : ce que la personne ressentait (joie, tristesse, calme, peur, nostalgie...)\n\nUn élément VAGUE compte comme absent : \"quelque part\", \"un endroit\", \"un jour\", \"à un moment\",\n\"c'était bien\", \"je ne sais plus\", \"doux\" employé seul sans autre détail.\nSi un élément est absent, mets \"present\": false et \"mots_du_recit\": \"\".\n\nRéponds uniquement par ce JSON, sans texte autour :\n{\n \"lieu\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"moment\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"sensation\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"emotion\": {\"present\": true, \"mots_du_recit\": \"\"}\n}"
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nJe ne me souviens plus très bien. C'était quelque part, il faisait doux."
+        }
+      ],
+      "sortie_brute": "{\n \"lieu\": {\"present\": false, \"mots_du_recit\": \"\"},\n \"moment\": {\"present\": false, \"mots_du_recit\": \"\"},\n \"sensation\": {\"present\": false, \"mots_du_recit\": \"\"},\n \"emotion\": {\"present\": false, \"mots_du_recit\": \"\"}\n}\n```",
+      "duree_s": 5.0
+    },
+    {
+      "prompt": "B - structuré",
+      "cas": "Cas 3 - partiel",
+      "entree": "Une odeur de cannelle et d'orange, je me sentais heureux.",
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu vérifies si un récit de souvenir est assez précis pour créer un parfum.\nTu ne dois RIEN deviner : seulement repérer ce qui est écrit dans le récit.\n\nPour chacun des 4 éléments, indique s'il est présent et recopie les mots EXACTS du récit qui le prouvent :\n- \"lieu\" : où se passe le souvenir (pays, ville, plage, forêt, cuisine, chez quelqu'un...)\n- \"sensation\" : ce qui était perçu par les sens (odeur, météo, température, matière, aliment, fleur, son...)\n- \"moment\" : quand (saison, heure, jour de fête, période de vie, événement...)\n- \"emotion\" : ce que la personne ressentait (joie, tristesse, calme, peur, nostalgie...)\n\nUn élément VAGUE compte comme absent : \"quelque part\", \"un endroit\", \"un jour\", \"à un moment\",\n\"c'était bien\", \"je ne sais plus\", \"doux\" employé seul sans autre détail.\nSi un élément est absent, mets \"present\": false et \"mots_du_recit\": \"\".\n\nRéponds uniquement par ce JSON, sans texte autour :\n{\n \"lieu\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"moment\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"sensation\": {\"present\": true, \"mots_du_recit\": \"\"},\n \"emotion\": {\"present\": true, \"mots_du_recit\": \"\"}\n}"
+        },
+        {
+          "role": "user",
+          "content": "Récit :\nUne odeur de cannelle et d'orange, je me sentais heureux."
+        }
+      ],
+      "sortie_brute": "{\n \"lieu\": {\"present\": false, \"mots_du_recit\": \"\"},\n \"moment\": {\"present\": false, \"mots_du_recit\": \"\"},\n \"sensation\": {\"present\": true, \"mots_du_recit\": \"odeur de cannelle et d'orange\"},\n \"emotion\": {\"present\": true, \"mots_du_recit\": \"je me sentais heureux\"}\n}\n```",
+      "duree_s": 5.4
+    }
+  ]
+}
