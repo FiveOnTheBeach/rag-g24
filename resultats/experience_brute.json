@@ -1,0 +1,261 @@
+{
+  "meta": {
+    "date": "2026-12-03T10:40:13",
+    "modele": "ministral-3:8b",
+    "execution": "local via Ollama (aucune clé API)",
+    "temperature": 0.0,
+    "seed": 42,
+    "tache": "extraction d'un brief olfactif JSON à partir d'un souvenir",
+    "familles_autorisees": [
+      "Aldehydic",
+      "Ambery",
+      "Citrus",
+      "Floral",
+      "Fruity",
+      "Gourmand",
+      "Green",
+      "Herbal - Agrestic",
+      "Leather - Moss",
+      "Marine",
+      "Musky",
+      "Spicy",
+      "Woody"
+    ]
+  },
+  "resultats": [
+    {
+      "prompt": "A_simple",
+      "cas": "C1",
+      "souvenir": "Une averse d'été sur la terrasse en bois de mes grands-parents, l'odeur de la terre mouillée et du jardin juste après la pluie.",
+      "attendu": [
+        "Marine",
+        "Green",
+        "Woody"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "user",
+          "content": "Voici un souvenir : « Une averse d'été sur la terrasse en bois de mes grands-parents, l'odeur de la terre mouillée et du jardin juste après la pluie. »\nDonne les 3 familles olfactives principales, les notes évoquées et l'ambiance. Réponds en JSON."
+        }
+      ],
+      "sortie_brute": "Voici une analyse olfactive structurée en JSON pour votre souvenir :\n\n```json\n{\n  \"souvenir\": {\n    \"description\": \"Une averse d'été sur la terrasse en bois de mes grands-parents, l'odeur de la terre mouillée et du jardin après la pluie.\",\n    \"ambiance_générale\": {\n      \"météo\": \"pluie estivale\",\n      \"saison\": \"été\",\n      \"atmosphère\": \"apaisante, vivifiante, nostalgique, naturelle\",\n      \"luminosité\": \"éclaircies après l'orage (soleil filtrant ou ciel voilé)\",\n      \"température\": \"chaude mais rafraîchie par la pluie\"\n    },\n    \"familles_olfactives_principales\": [\n      {\n        \"famille\": \"terreuse/boisée\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"terre humide\",\n            \"détails\": {\n              \"description\": \"odeur minérale, riche et légèrement métallique, rappelant les champignons ou les racines après la pluie.\",\n              \"associations\": [\"sol détrempé\", \"compost\", \"forêt après l'orage\"],\n              \"intensité\": \"forte (dominante)\"\n            }\n          },\n          {\n            \"note\": \"bois frais\",\n            \"détails\": {\n              \"description\": \"arôme de planches de terrasse en chêne ou pin, légèrement résineux ou vanillé après l'humidité.\",\n              \"associations\": [\"parquet humide\", \"bois de construction\", \"cèdre\"],\n              \"intensité\": \"modérée\"\n            }\n          }\n        ]\n      },\n      {\n        \"famille\": \"fleurale/vertueuse\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"frais végétal\",\n            \"détails\": {\n              \"description\": \"odeur de feuilles mouillées (herbe, fougères) ou de plantes aromatiques (basilic, thym) après la pluie.\",\n              \"associations\": [\"jardin méditerranéen\", \"plantes aromatiques\", \"mousse\"],\n              \"intensité\": \"léger à moyen\"\n            }\n          },\n          {\n            \"note\": \"fleurale légère\",\n            \"détails\": {\n              \"description\": \"notes florales discrètes (comme des pivoines ou des roses anciennes) apportées par l'humidité ou des fleurs du jardin.\",\n              \"associations\": [\"rosier\", \"lavande légère\", \"fleurs de cerisier\"],\n              \"intensité\": \"très léger (sous-jacent)\"\n            }\n          }\n        ]\n      },\n      {\n        \"famille\": \"minérale/océanique\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"humidité métallique\",\n            \"détails\": {\n              \"description\": \"odeur légèrement salée ou humide, comme après un orage estival (liée à la condensation ou à la pluie sur des surfaces minérales).\",\n              \"associations\": [\"pierre mouillée\", \"pluie sur le bitume\", \"vent marin léger\"],\n              \"intensité\": \"subtile\"\n            }\n          }\n        ]\n      }\n    ],\n    \"notes_secondaires_ou_complémentaires\": [\n      {\n        \"note\": \"cuir/bois vieilli\",\n        \"description\": \"traces de meubles en bois ou de vieux objets (chaise, table) absorbant l'humidité, avec une touche de tanin.\",\n        \"intensité\": \"très léger\"\n      },\n      {\n        \"note\": \"fumée froide\",\n        \"description\": \"reste d'une cheminée ou d'un barbecue éteint, humidifié par la pluie (optionnel si les grands-parents fumaient ou cuisinaient dehors).\",\n        \"intensité\": \"optionnelle\"\n      }\n    ],\n    \"mélange_olfactif\": {\n      \"équilibre\": \"terreuse (60%) > végétal (30%) > minéral (10%)\",\n      \"température_perçue\": \"frais avec une chaleur résiduelle (comme un thé glacé après l'orage)\",\n      \"rythme\": {\n        \"début\": \"explosif\" (odeur de pluie qui tombe),\n        \"milieu\": \"profond\" (terre et bois qui s'imprègnent),\n        \"fin\": \"persistant\" (résidus d'humidité sur les surfaces)\n      }\n    },\n    \"émotions_liées\": [\n      \"nostalgie\",\n      \"confort\",\n      \"liberté\",\n      \"renouveau\",\n      \"calme\"\n    ],\n    \"parfums_similaires_à_créer\": [\n      \"Accord terreux : 'Terre de Dieu' (Xerjoff) ou 'Black Opium' (Yves Saint Laurent) en version verte.\",\n      \"Boisé frais : 'Eau de Bois' (Guerlain) ou 'Citron Vert' (Chanel) avec une touche de cèdre.\",\n      \"Jardin après pluie : 'Fleur de Rain' (Maison Margiela) ou 'La Vieille Parfumeuse' (Maison Margiela) en plus naturel.\"\n    ]\n  }\n}\n```\n\n---\n**Note** : Ce souvenir évoque un *accord olfactif complexe*, typique des parfums \"vert-de-gris\" ou \"terre humide\", souvent utilisés en parfumerie (ex. : *Fougère Royale* de Houbigant). La pluie en été ajoute une dimension *frais-chaud* unique, mélangeant l'intensité de l'orage et la douceur des plantes.",
+      "duree_s": 88.29,
+      "evaluation": {
+        "json_valide": false,
+        "json_sans_texte_autour": false,
+        "cles_ok": false,
+        "trois_familles": false,
+        "ambiance_20_mots": false,
+        "familles_predites": [],
+        "part_familles_du_catalogue": 0.0,
+        "precision": 0.0,
+        "rappel": 0.0,
+        "f1": 0.0,
+        "format_global_ok": false
+      }
+    },
+    {
+      "prompt": "A_simple",
+      "cas": "C2",
+      "souvenir": "Le marché provençal un samedi matin : les cagettes de citrons, les bouquets de lavande et de thym, les pêches bien mûres.",
+      "attendu": [
+        "Citrus",
+        "Herbal - Agrestic",
+        "Fruity"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "user",
+          "content": "Voici un souvenir : « Le marché provençal un samedi matin : les cagettes de citrons, les bouquets de lavande et de thym, les pêches bien mûres. »\nDonne les 3 familles olfactives principales, les notes évoquées et l'ambiance. Réponds en JSON."
+        }
+      ],
+      "sortie_brute": "Voici une réponse structurée en JSON avec les éléments demandés :\n\n```json\n{\n  \"souvenir\": \"Un marché provençal un samedi matin\",\n  \"description_visuelle_mentionnee\": \"Cagettes de citrons, bouquets de lavande et de thym, pêches bien mûres\",\n\n  \"analyse_olfactive\": {\n    \"famille_olfactive_principale\": \"Fruité\",\n    \"notes_evokees\": [\n      {\n        \"famille\": \"Fruité frais et acidulé\",\n        \"exemples\": [\n          \"citron (agrumes)\",\n          \"pêche mûre (notes sucrées et légèrement florales)\"\n        ],\n        \"ambiance\": \"éveil des sens, fraîcheur estivale, énergie vitale\"\n      }\n    ]\n  },\n\n  \"deuxieme_famille_olfactive\": {\n    \"famille\": \"Herbes aromatiques et végétal\",\n    \"notes_evokees\": [\n      {\n        \"éléments\": [\n          \"thym (boisé, légèrement camphré)\",\n          \"lavande (florale, douce et légèrement mentholée)\"\n        ],\n        \"ambiance\": \"chaleur méditerranéenne, apaisement, nostalgie des champs ensoleillés\"\n      }\n    ]\n  },\n\n  \"troisième_famille_olfactive\": {\n    \"famille\": \"Boisé/minéral léger\",\n    \"notes_evokees\": [\n      {\n        \"éléments\": [\n          \"terre humide (sous-jacent, lié aux produits locaux)\",\n          \"notes légèrement résineuses (présentes dans la lavande séchée)\"\n        ],\n        \"ambiance\": \"racine, authenticité, terre de Provence\"\n      }\n    ]\n  },\n\n  \"ambiance_générale\": {\n    \"météo\": \"implicite (soleil matinal, air sec)\",\n    \"horaire\": \"samedi matin (calme avant l'affluence)\",\n    \"émotions\": [\n      \"nostalgie sensorielle\",\n      \"joie simple\",\n      \"lien avec la nature et le terroir\"\n    ],\n    \"contexte\": {\n      \"social\": \"marché animé mais pas bondé, échanges entre producteurs et clients\",\n      \"culturel\": \"tradition provençale, produits de saison\"\n    }\n  },\n\n  \"mots_clés_associés\": [\n    \"souvenir gourmand\",\n    \"Provence authentique\",\n    \"harmonie des sens\",\n    \"estivale\",\n    \"artisanal\"\n  ]\n}\n```\n\n---\n*Remarque* : Les notes olfactives sont interprétées à partir des éléments cités (citron, lavande, thym, pêche). En parfumerie, ces ingrédients se combinent souvent pour créer une **pyramide olfactive** (notes de tête, cœur et fond), mais ici, j’ai regroupé les familles dominantes avec leurs nuances contextuelles. Pour une analyse plus technique (comme en parfumerie), on pourrait ajouter des détails sur les **accords** (ex : thym + lavande = \"boisé floral\") ou les **contraste** (acidité du citron vs douceur de la pêche).",
+      "duree_s": 42.2,
+      "evaluation": {
+        "json_valide": true,
+        "json_sans_texte_autour": false,
+        "cles_ok": false,
+        "trois_familles": false,
+        "ambiance_20_mots": false,
+        "familles_predites": [],
+        "part_familles_du_catalogue": 0.0,
+        "precision": 0.0,
+        "rappel": 0.0,
+        "f1": 0.0,
+        "format_global_ok": false
+      }
+    },
+    {
+      "prompt": "A_simple",
+      "cas": "C3",
+      "souvenir": "Un feu de cheminée dans un chalet après une journée de ski, un chocolat chaud à la cannelle et une couverture en laine.",
+      "attendu": [
+        "Woody",
+        "Spicy",
+        "Gourmand"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "user",
+          "content": "Voici un souvenir : « Un feu de cheminée dans un chalet après une journée de ski, un chocolat chaud à la cannelle et une couverture en laine. »\nDonne les 3 familles olfactives principales, les notes évoquées et l'ambiance. Réponds en JSON."
+        }
+      ],
+      "sortie_brute": "Voici une réponse structurée en JSON qui décrit les éléments olfactifs et l'ambiance évoqués par votre souvenir :\n\n```json\n{\n  \"souvenir_évocateur\": \"Un feu de cheminée dans un chalet après une journée de ski, un chocolat chaud à la cannelle et une couverture en laine.\",\n  \"analyse_olfactive\": {\n    \"familles_olfactives_principales\": [\n      {\n        \"famille\": \"boisée/feu\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"bois brûlé\",\n            \"détails\": \"arômes de résineux (pin, sapin), fumée douce, chaleur du bois qui crépite\"\n          },\n          {\n            \"note\": \"cendre et braise\",\n            \"détails\": \"subtilité minérale et légèrement âcre, rappelant les cendres d'un feu éteint\"\n          },\n          {\n            \"note\": \"terre humide\",\n            \"détails\": \"sous-entendu de forêt après la pluie, lié à l'atmosphère des montagnes\"\n          }\n        ]\n      },\n      {\n        \"famille\": \"gourmande/chocolatée\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"chocolat noir fondu\",\n            \"détails\": \"profondeur amère et caramelisée, avec des notes de noisette torréfiée\"\n          },\n          {\n            \"note\": \"cannelle\",\n            \"détails\": \"épicité chaude et légèrement sucrée, évoquant la cannelle en poudre ou en bâton\"\n          },\n          {\n            \"note\": \"lait chaud\",\n            \"détails\": \"douceur lactée et légèrement crémeuse, avec une pointe de vanille\"\n          }\n        ]\n      },\n      {\n        \"famille\": \"laineuse/animale\",\n        \"notes_évocatrices\": [\n          {\n            \"note\": \"laine\",\n            \"détails\": \"texture douce et légèrement poudreuse, avec une touche de musc animal (sous-entendu de fourrure ou de cachemire)\"\n          },\n          {\n            \"note\": \"bois de cèdre\",\n            \"détails\": \"note boisée discrète mais chaleureuse, souvent associée aux couvertures en laine de montagne\"\n          }\n        ]\n      }\n    ],\n    \"notes_secondaires_ou_ambivalentes\": [\n      {\n        \"note\": \"froid sec\",\n        \"détails\": \"sous-jacent à la chaleur du feu, évoquant l'air vif des pistes de ski\"\n      },\n      {\n        \"note\": \"sucre roux\",\n        \"détails\": \"lié à la caramélisation du chocolat, rappelant les desserts réconfortants\"\n      }\n    ]\n  },\n  \"ambiance_globale\": {\n    \"mood\": \"réconfortante et enveloppante\",\n    \"détails\": {\n      \"émotions\": [\n        \"nostalgie\",\n        \"chaleur intime\",\n        \"apaisement\",\n        \"confort domestique\"\n      ],\n      \"contexte\": {\n        \"lieu\": \"chalet isolé en montagne, intérieur cosy avec cheminée\",\n        \"saison\": \"hiver (sous-entendu par le ski et le feu)\",\n        \"moment\": \"soirée ou fin de journée, après une activité physique\"\n      },\n      \"sensorialité\": {\n        \"visuel\": \"flammes dansantes, étincelles, vapeurs du chocolat, lumière tamisée\",\n        \"tactile\": \"texture rugueuse de la laine, chaleur du feu sur la peau\",\n        \"auditif\": \"crépitement du bois, sifflement de la bouilloire, silence rompu par des rires ou de la musique douce\"\n      }\n    }\n  },\n  \"associations_culturelles\": [\n    {\n      \"type\": \"gastronomie\": \"chocolat chaud alsacien ou savoyard, spécialités de montagne\"\n    },\n    {\n      \"type\": \"littérature/films\": \"ambiance de contes de Noël ou de romans cosy (ex : *Le Petit Prince* avec le désert, mais transposé en montagne)\"\n    },\n    {\n      \"type\": \"art\": \"peintures de la période romantique (ex : paysages hivernaux de Caspar David Friedrich) ou estampes japonaises *ukiyo-e* pour la dualité feu/froid\"\n    }\n  ]\n}\n```\n\n---\n**Remarque** :\nCette analyse mélange des notes **actives** (perçues directement) et **passives** (sous-entendues par le contexte). Par exemple, le \"froid sec\" n'est pas une odeur en soi, mais une impression olfactive liée à la mémoire sensorielle globale. Les familles olfactives sont inspirées des classifications classiques (boisé, gourmand, animalique), mais adaptées à ce souvenir hybride.",
+      "duree_s": 66.71,
+      "evaluation": {
+        "json_valide": false,
+        "json_sans_texte_autour": false,
+        "cles_ok": false,
+        "trois_familles": false,
+        "ambiance_20_mots": false,
+        "familles_predites": [],
+        "part_familles_du_catalogue": 0.0,
+        "precision": 0.0,
+        "rappel": 0.0,
+        "f1": 0.0,
+        "format_global_ok": false
+      }
+    },
+    {
+      "prompt": "B_structure",
+      "cas": "C1",
+      "souvenir": "Une averse d'été sur la terrasse en bois de mes grands-parents, l'odeur de la terre mouillée et du jardin juste après la pluie.",
+      "attendu": [
+        "Marine",
+        "Green",
+        "Woody"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu es un assistant parfumeur chez Givaudan. Tu transformes un souvenir en brief olfactif.\nRègles :\n1. Choisis EXACTEMENT 3 familles, uniquement dans cette liste : Aldehydic, Ambery, Citrus, Floral, Fruity, Gourmand, Green, Herbal - Agrestic, Leather - Moss, Marine, Musky, Spicy, Woody.\n2. Classe-les de la plus importante à la moins importante.\n3. « notes_evoquees » : 3 à 5 odeurs concrètes citées ou suggérées par le souvenir.\n4. « ambiance » : une phrase de 20 mots maximum.\n5. Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, au format :\n{\"familles\": [\"...\", \"...\", \"...\"], \"notes_evoquees\": [\"...\"], \"ambiance\": \"...\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Une promenade en forêt de pins en automne, les aiguilles sous les pieds. »"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"familles\": [\"Woody\", \"Green\", \"Herbal - Agrestic\"], \"notes_evoquees\": [\"aiguilles de pin\", \"résine\", \"sous-bois humide\"], \"ambiance\": \"Une marche calme et fraîche dans une forêt de pins, un jour d'automne.\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Une averse d'été sur la terrasse en bois de mes grands-parents, l'odeur de la terre mouillée et du jardin juste après la pluie. »"
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"familles\": [\"Green\", \"Herbal - Agrestic\", \"Woody\"],\n  \"notes_evoquees\": [\"terre fraîchement arrosée\", \"feuilles humides\", \"bois humide et chaud\"],\n  \"ambiance\": \"Une fraîcheur vivifiante après la pluie, entre nature et nostalgie.\"\n}\n```",
+      "duree_s": 6.66,
+      "evaluation": {
+        "json_valide": true,
+        "json_sans_texte_autour": false,
+        "cles_ok": true,
+        "trois_familles": true,
+        "ambiance_20_mots": true,
+        "familles_predites": [
+          "Green",
+          "Herbal - Agrestic",
+          "Woody"
+        ],
+        "part_familles_du_catalogue": 1.0,
+        "precision": 0.67,
+        "rappel": 0.67,
+        "f1": 0.67,
+        "format_global_ok": false
+      }
+    },
+    {
+      "prompt": "B_structure",
+      "cas": "C2",
+      "souvenir": "Le marché provençal un samedi matin : les cagettes de citrons, les bouquets de lavande et de thym, les pêches bien mûres.",
+      "attendu": [
+        "Citrus",
+        "Herbal - Agrestic",
+        "Fruity"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu es un assistant parfumeur chez Givaudan. Tu transformes un souvenir en brief olfactif.\nRègles :\n1. Choisis EXACTEMENT 3 familles, uniquement dans cette liste : Aldehydic, Ambery, Citrus, Floral, Fruity, Gourmand, Green, Herbal - Agrestic, Leather - Moss, Marine, Musky, Spicy, Woody.\n2. Classe-les de la plus importante à la moins importante.\n3. « notes_evoquees » : 3 à 5 odeurs concrètes citées ou suggérées par le souvenir.\n4. « ambiance » : une phrase de 20 mots maximum.\n5. Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, au format :\n{\"familles\": [\"...\", \"...\", \"...\"], \"notes_evoquees\": [\"...\"], \"ambiance\": \"...\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Une promenade en forêt de pins en automne, les aiguilles sous les pieds. »"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"familles\": [\"Woody\", \"Green\", \"Herbal - Agrestic\"], \"notes_evoquees\": [\"aiguilles de pin\", \"résine\", \"sous-bois humide\"], \"ambiance\": \"Une marche calme et fraîche dans une forêt de pins, un jour d'automne.\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Le marché provençal un samedi matin : les cagettes de citrons, les bouquets de lavande et de thym, les pêches bien mûres. »"
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"familles\": [\"Fruity\", \"Floral\", \"Citrus\"],\n  \"notes_evoquees\": [\"pêche mûre\", \"lavande fraîche\", \"zeste de citron confit\", \"thym séché\", \"soleil méditerranéen\"],\n  \"ambiance\": \"Éclatante et généreuse, une explosion de couleurs et de saveurs ensoleillées.\"\n}\n```",
+      "duree_s": 5.75,
+      "evaluation": {
+        "json_valide": true,
+        "json_sans_texte_autour": false,
+        "cles_ok": true,
+        "trois_familles": true,
+        "ambiance_20_mots": true,
+        "familles_predites": [
+          "Fruity",
+          "Floral",
+          "Citrus"
+        ],
+        "part_familles_du_catalogue": 1.0,
+        "precision": 0.67,
+        "rappel": 0.67,
+        "f1": 0.67,
+        "format_global_ok": false
+      }
+    },
+    {
+      "prompt": "B_structure",
+      "cas": "C3",
+      "souvenir": "Un feu de cheminée dans un chalet après une journée de ski, un chocolat chaud à la cannelle et une couverture en laine.",
+      "attendu": [
+        "Woody",
+        "Spicy",
+        "Gourmand"
+      ],
+      "messages_envoyes": [
+        {
+          "role": "system",
+          "content": "Tu es un assistant parfumeur chez Givaudan. Tu transformes un souvenir en brief olfactif.\nRègles :\n1. Choisis EXACTEMENT 3 familles, uniquement dans cette liste : Aldehydic, Ambery, Citrus, Floral, Fruity, Gourmand, Green, Herbal - Agrestic, Leather - Moss, Marine, Musky, Spicy, Woody.\n2. Classe-les de la plus importante à la moins importante.\n3. « notes_evoquees » : 3 à 5 odeurs concrètes citées ou suggérées par le souvenir.\n4. « ambiance » : une phrase de 20 mots maximum.\n5. Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, au format :\n{\"familles\": [\"...\", \"...\", \"...\"], \"notes_evoquees\": [\"...\"], \"ambiance\": \"...\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Une promenade en forêt de pins en automne, les aiguilles sous les pieds. »"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"familles\": [\"Woody\", \"Green\", \"Herbal - Agrestic\"], \"notes_evoquees\": [\"aiguilles de pin\", \"résine\", \"sous-bois humide\"], \"ambiance\": \"Une marche calme et fraîche dans une forêt de pins, un jour d'automne.\"}"
+        },
+        {
+          "role": "user",
+          "content": "Souvenir : « Un feu de cheminée dans un chalet après une journée de ski, un chocolat chaud à la cannelle et une couverture en laine. »"
+        }
+      ],
+      "sortie_brute": "```json\n{\n  \"familles\": [\"Gourmand\", \"Leather - Moss\", \"Woody\"],\n  \"notes_evoquees\": [\"chocolat chaud fumé\", \"cannelle grillée\", \"bois de cèdre et cuir usé\"],\n  \"ambiance\": \"Douceur réconfortante, chaleur enveloppante et nostalgie hivernale.\"\n}\n```",
+      "duree_s": 5.32,
+      "evaluation": {
+        "json_valide": true,
+        "json_sans_texte_autour": false,
+        "cles_ok": true,
+        "trois_familles": true,
+        "ambiance_20_mots": true,
+        "familles_predites": [
+          "Gourmand",
+          "Leather - Moss",
+          "Woody"
+        ],
+        "part_familles_du_catalogue": 1.0,
+        "precision": 0.67,
+        "rappel": 0.67,
+        "f1": 0.67,
+        "format_global_ok": false
+      }
+    }
+  ]
+}

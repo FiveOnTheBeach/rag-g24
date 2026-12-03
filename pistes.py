@@ -546,8 +546,7 @@ def retirer_allegations(texte: str) -> tuple[str, list[str]]:
 
 
 def controler_affirmations(answer: dict, contexte: str) -> list[str]:
-    """Brief, signature et raisons : pas d'allégation santé / allergène / prix,
-    et une raison ne parle que de ce que disent les extraits ou la fiche catalogue."""
+    """Brief et signature : pas d'allégation santé / allergène / prix."""
     limites = []
     answer["brief"], retirees = retirer_allegations(answer.get("brief", ""))
     limites += [f"brief : « {p} » retiré (allégation non vérifiable)" for p in retirees]
@@ -555,14 +554,156 @@ def controler_affirmations(answer: dict, contexte: str) -> list[str]:
     if isinstance(sig, dict):
         sig["description"], retirees = retirer_allegations(sig.get("description", ""))
         limites += [f"signature : « {p} » retiré (allégation non vérifiable)" for p in retirees]
+    # Les raisons des matières sont contrôlées par controler_raisons (plus strict).
+    return limites
+
+
+# ===========================================================================
+# V3 · Contrôles anti-hallucination complets
+# ===========================================================================
+# Nouveaux concepts surveillés (odeurs souvent ajoutées ou mal attribuées)
+CONCEPTS.update({
+    "soufre": ["soufre", "soufr*", "sulfur*", "oeuf pourri"],
+    "metal": ["metal*", "ferreux", "rouille", "acier"],
+    "mineral": ["mineral*", "roche", "rocher", "pierre", "lave", "granit", "silex"],
+    "bouleau": ["bouleau", "birch"],
+    "brique": ["brique", "pave", "bitume", "asphalte", "beton", "goudron"],
+    "garrigue": ["garrigue", "maquis"],
+    "enfance": ["enfance", "enfant*", "childhood"],
+})
+CONCEPTS["mer"] = CONCEPTS["mer"] + ["salee", "salees"]
+
+# Lieux, météo, saisons, moments : décrivent le souvenir, pas une odeur à confirmer
+CONTEXTE_SOUVENIR = {"mer", "plage", "mediterranee", "tropiques", "orient", "foret", "montagne",
+                     "jardin", "desert", "ville", "campagne", "riviere", "marche", "temple", "cuisine",
+                     "pluie", "orage", "neige", "soleil", "brume", "vent", "ete", "hiver", "automne",
+                     "printemps", "nuit", "matin", "enfance"}
+
+
+def concepts_dans(texte: str) -> set[str]:
+    t = _norm(texte)
+    return {c for c, variantes in CONCEPTS.items() if any(_contient(t, v) for v in variantes)}
+
+
+def _texte_fiche(ref: str) -> str:
+    f = CATALOGUE[ref]
+    return f"{f['nom']} {f['famille']} {f['notes']} {f['description']}"
+
+
+def odeurs_non_confirmees(souvenir: str, contexte: str, pistes: list[dict]) -> list[str]:
+    """Odeurs citées par le client que ni les extraits ni les matières choisies ne confirment
+    (ex. « la pluie… qui vient du chlore »). Ce sont des prémisses à ne pas reprendre."""
+    matieres = " ".join(_texte_fiche(m["reference"]) for p in pistes for m in p["detail_matieres"])
+    confirme = concepts_dans(contexte) | concepts_dans(matieres)
+    return sorted(c for c in concepts_dans(souvenir) - CONTEXTE_SOUVENIR if c not in confirme)
+
+
+def _phrases_sans(texte: str, interdit) -> tuple[str, list[str]]:
+    """Garde les phrases pour lesquelles interdit(phrase) est vide."""
+    phrases = [p for p in re.split(r"(?<=[.!?])\s+", str(texte or "")) if p.strip()]
+    gardees = [p for p in phrases if not interdit(p)]
+    return " ".join(gardees).strip(), [p for p in phrases if interdit(p)]
+
+
+def controler_premisses(answer: dict, non_confirmees: list[str]) -> list[str]:
+    """Retire partout les odeurs non confirmées (éléments, noms, citations, infos manquantes)
+    et le signale au client dans limites_catalogue."""
+    if not non_confirmees:
+        return []
+    limites = []
+    cibles = set(non_confirmees)
+    a_cible = lambda t: concepts_dans(t) & cibles
+    comp = answer.get("comprehension") or {}
+    if isinstance(comp.get("elements"), list):
+        comp["elements"] = [e for e in comp["elements"] if not a_cible(e)]
+    answer["informations_manquantes"] = [i for i in answer.get("informations_manquantes") or [] if not a_cible(str(i))]
+    for p in answer.get("pistes") or []:
+        dom = p["detail_matieres"][0]
+        if a_cible(p["nom"]):
+            limites.append(f"nom « {p['nom']} » remplacé : prémisse non confirmée")
+            p["nom"] = f"Piste {FAMILLE_FR.get(dom['famille'], dom['famille']).split()[0]}"
+        if a_cible(p["citation"]):
+            morceaux = [m.strip() for m in re.split(r"[,;:]|\bet\b", p["citation"].rstrip(" .!…"))
+                        if m.strip() and not a_cible(m)]
+            texte = ", ".join(m for m in morceaux if len(m.split()) >= 2)
+            limites.append(f"citation « {p['citation']} » corrigée : prémisse non confirmée")
+            p["citation"] = (texte[0].upper() + texte[1:] + ".") if len(texte.split()) >= 4 else \
+                f"Une facette {FAMILLE_FR.get(dom['famille'], dom['famille'])} portée par {dom['nom']}."
+    lim_cat = answer.setdefault("limites_catalogue", [])
+    for c in non_confirmees:
+        lim_cat.append(f"« {c} » : cité dans le récit, mais confirmé ni par les extraits ni par le catalogue ; "
+                       f"non repris dans les pistes")
+    return limites
+
+
+def raison_de_secours(ref: str) -> str:
+    f = CATALOGUE[ref]
+    notes = ", ".join(n.strip().lower() for n in f["notes"].split(",")[:3])
+    return f"Apporte une note {FAMILLE_FR.get(f['famille'], f['famille'])} ({notes})."
+
+
+def controler_raisons(answer: dict, souvenir: str, contexte: str, non_confirmees: list[str]) -> list[str]:
+    """Une raison ne peut évoquer que : ce que dit la fiche de la matière, ou ce que le client a dit
+    ET que les extraits confirment. Sinon elle est remplacée par une raison tirée de la fiche."""
+    limites = []
+    du_souvenir_confirme = (concepts_dans(souvenir) & concepts_dans(contexte)) - set(non_confirmees)
     for p in answer.get("pistes") or []:
         for m in p["detail_matieres"]:
-            fiche = CATALOGUE[m["reference"]]
-            reference = f"{contexte} {fiche['nom']} {fiche['famille']} {fiche['notes']} {fiche['description']}"
-            inventes = [c for c in concepts_inventes(m["raison"], reference) if c not in MOMENTS]
-            if inventes or _a_allegation(m["raison"]):
+            permis = concepts_dans(_texte_fiche(m["reference"])) | du_souvenir_confirme | MOMENTS
+            hors = sorted(concepts_dans(m["raison"]) - permis)
+            if hors or _a_allegation(m["raison"]):
                 limites.append(f"{p['nom']} · {m['nom']} : raison « {m['raison']} » remplacée "
-                               f"({', '.join(inventes) or 'allégation'} absent des sources)")
-                m["raison"] = f"Note {FAMILLE_FR.get(fiche['famille'], fiche['famille'])} : {fiche['notes']}."
-                m["sources"] = []
+                               f"({', '.join(hors) or 'allégation'} : ni dans la fiche ni dans le souvenir)")
+                m["raison"], m["sources"] = raison_de_secours(m["reference"]), []
+    return limites
+
+
+_MOTS_VIDES = {"pour", "avec", "dans", "note", "notes", "touche", "evoquer", "rappeler", "apporte",
+               "ajoute", "fraiche", "frais", "douce", "douceur", "legere", "leger", "aspect", "ensemble"}
+
+
+def _mots(texte: str) -> set[str]:
+    return {w for w in _norm(texte).split() if len(w) >= 5 and w not in _MOTS_VIDES}
+
+
+def verifier_sources(pistes: list[dict], contexte: str) -> list[str]:
+    """Une source n'est gardée que si son passage parle de la matière (nom ou référence)
+    ou partage un mot important avec la raison."""
+    passages: dict[str, str] = {}
+    for bloc in re.split(r"\n\s*\n|---", contexte):
+        for sid in _ID_SOURCE.findall(bloc):
+            passages[sid] = passages.get(sid, "") + " " + bloc
+    limites = []
+    for p in pistes:
+        for m in p["detail_matieres"]:
+            gardees = []
+            for sid in m["sources"]:
+                bloc = passages.get(sid, "")
+                parle_matiere = m["reference"] in bloc or _cle_nom(m["nom"]) in _cle_nom(bloc)
+                if parle_matiere or (_mots(m["raison"]) & _mots(bloc)):
+                    gardees.append(sid)
+                else:
+                    limites.append(f"{m['nom']} : source {sid} retirée (le passage ne parle ni de la matière ni de la raison)")
+            m["sources"] = gardees
+    return limites
+
+
+def controler_brief(answer: dict, souvenir: str, pistes: list[dict], non_confirmees: list[str]) -> list[str]:
+    """Le brief ne parle que du souvenir et des matières choisies. Une phrase qui ajoute un lieu,
+    une odeur absente ou une prémisse non confirmée est retirée ; s'il ne reste rien, on le reconstruit."""
+    matieres = " ".join(_texte_fiche(m["reference"]) for p in pistes for m in p["detail_matieres"])
+    permis = concepts_dans(souvenir) | concepts_dans(matieres) | MOMENTS
+    interdit = lambda ph: (concepts_dans(ph) - permis) | (concepts_dans(ph) & set(non_confirmees))
+    answer["brief"], retirees = _phrases_sans(answer.get("brief", ""), interdit)
+    limites = [f"brief : « {ph} » retiré ({', '.join(sorted(interdit(ph)))} absent du souvenir et des matières)"
+               for ph in retirees]
+    if not answer["brief"]:
+        comp = answer.get("comprehension") or {}
+        cadre = ", ".join(v for v in (comp.get("moment"), comp.get("lieu"), comp.get("meteo")) if v) or "votre souvenir"
+        elements = ", ".join(comp.get("elements") or [])
+        emotion = f" (émotion : {comp['emotion']})" if comp.get("emotion") else ""
+        answer["brief"] = f"Créer un parfum évoquant {cadre}" + (f" : {elements}" if elements else "") + f"{emotion}."
+    # Informations manquantes : même règle
+    gardees = [i for i in answer.get("informations_manquantes") or [] if not interdit(str(i))]
+    answer["informations_manquantes"] = gardees
     return limites

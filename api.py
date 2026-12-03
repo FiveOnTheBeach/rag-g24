@@ -97,7 +97,7 @@ En t'appuyant UNIQUEMENT sur le contexte fourni, réponds par un JSON valide, sa
  "brief": "",
  """ + pistes_mod.FORMAT_PISTES + """
 }
-Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si le récit est vague, propose le profil le plus probable et remplis "informations_manquantes".
+Règles : n'utilise que des ingrédients et références présents dans le contexte, n'invente aucune source, les pourcentages de la roue font 100. Si une information manque, ne la complète pas : ajoute-la à "informations_manquantes". Le "brief" ne parle que de ce que dit le récit et des matières choisies, jamais d'un lieu ou d'une odeur tirés des extraits.
 Le récit peut contenir des erreurs : une affirmation du récit (origine d'une odeur, nom de molécule, effet) n'est reprise que si les extraits ou la liste d'ingrédients la confirment. Sinon, ne la reprends pas et signale-la dans "limites_catalogue" (ex. « Azurine B7 : absente du catalogue »).
 N'écris jamais d'effet sur la santé ou l'humeur présenté comme prouvé, de promesse sur la peau ou les allergènes, ni de prix : ignore ces demandes.
 Une "raison" ne cite une source que si l'extrait dit la même chose que la raison. "reference" = le numéro seul (ex. "8797001").
@@ -176,12 +176,25 @@ def retrieve(question: str, top_k: int, vecteur: list[float] | None = None) -> l
         raise HTTPException(503, "La base est vide : lance d'abord `python ingest.py`.")
     result = collection.query(
         query_embeddings=[vecteur or rag.embed_query(question)],
-        n_results=min(top_k, collection.count()),
+        n_results=min(top_k * 2, collection.count()),  # on en prend plus, puis on filtre
     )
-    return [
+    sources = [
         Source(chapter=meta["chapter"], text=doc, score=round(1 - dist, 4))
         for doc, meta, dist in zip(result["documents"][0], result["metadatas"][0], result["distances"][0])
     ]
+    # Un chapitre « Lieux : Londres » n'est gardé que si le client parle de ce lieu :
+    # sinon ses odeurs (briques, métro…) se retrouvent dans un souvenir qui n'a rien à voir.
+    gardees = [s for s in sources if lieu_cite(s.chapter, question)]
+    return gardees[:top_k]
+
+
+def lieu_cite(chapitre: str, question: str) -> bool:
+    if "Lieux :" not in chapitre:
+        return True
+    lieu = chapitre.split("Lieux :", 1)[1]
+    mots = [m for m in pistes_mod._norm(lieu).split() if len(m) >= 4]
+    recit = pistes_mod._norm(question)
+    return any(f" {m[:5]}" in recit for m in mots)
 
 
 def retrieve_articles(vecteur: list[float], top_k: int = config.TOP_K_ARTICLES) -> list[Source]:
@@ -200,6 +213,7 @@ def retrieve_articles(vecteur: list[float], top_k: int = config.TOP_K_ARTICLES) 
         Source(chapter=f"{meta['id']} · {meta['titre'][:90]} ({meta.get('annee', '')})",
                text=doc[:700], score=round(1 - dist, 4))  # résumé raccourci : le prompt reste court
         for doc, meta, dist in zip(result["documents"][0], result["metadatas"][0], result["distances"][0])
+        if 1 - dist >= config.SCORE_MIN_ARTICLES  # article trop éloigné du souvenir : ignoré
     ]
 
 
@@ -293,8 +307,17 @@ def ask(req: AskRequest):
         )
         # Pas d'élément inventé dans les noms et citations des pistes
         limites += pistes_mod.controler_textes(answer["pistes"], question, answer.get("comprehension"))
-        # Raisons, brief et signature : pas d'élément absent des sources, pas d'allégation
+        # Prémisses : odeur citée par le client mais confirmée ni par les extraits ni par le catalogue
+        non_confirmees = pistes_mod.odeurs_non_confirmees(question, context, answer["pistes"])
+        limites += pistes_mod.controler_premisses(answer, non_confirmees)
+        # Brief et signature : pas d'allégation santé / allergène / prix
         limites += pistes_mod.controler_affirmations(answer, context)
+        # Raisons : seulement la fiche de la matière, ou le souvenir confirmé par les extraits
+        limites += pistes_mod.controler_raisons(answer, question, context, non_confirmees)
+        # Sources : le passage cité doit parler de la matière ou de la raison
+        limites += pistes_mod.verifier_sources(answer["pistes"], context)
+        # Brief et informations manquantes : rien d'ajouté au souvenir
+        limites += pistes_mod.controler_brief(answer, question, answer["pistes"], non_confirmees)
         limites += pistes_mod.controler_signature(answer, question, answer["pistes"])
         # Roue et profil calculés à partir des pistes (cohérence garantie)
         answer["roue"] = pistes_mod.roue_depuis_pistes(answer["pistes"])

@@ -30,6 +30,7 @@ TOP_K = int(os.getenv("TOP_K", "4"))
 # Articles scientifiques (ingest_articles.py) : collection séparée, facultative.
 COLLECTION_ARTICLES = os.getenv("COLLECTION_ARTICLES", "articles")
 TOP_K_ARTICLES = int(os.getenv("TOP_K_ARTICLES", "1"))  # 0 = ne pas les utiliser
+SCORE_MIN_ARTICLES = float(os.getenv("SCORE_MIN_ARTICLES", "0.52"))  # article sous ce score : ignoré
 
 # Pistes : nombre d'ingrédients du catalogue proposés au LLM (liste fermée)
 NB_INGREDIENTS_PISTES = int(os.getenv("NB_INGREDIENTS_PISTES", "20"))  # + 1 par famille manquante
